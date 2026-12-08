@@ -1,0 +1,97 @@
+name: Crear vídeo
+
+on:
+  workflow_dispatch:
+    inputs:
+      idea:
+        description: "Tema o idea del vídeo (déjalo vacío y Gemini elige una historia)"
+        required: false
+        default: ""
+      rafa:
+        description: "¿Sale Rafa al principio y al final?"
+        type: choice
+        options: ["si", "no"]
+        default: "si"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fabrica
+  cancel-in-progress: false
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar la fábrica
+        run: unzip -o -q fabrica.zip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar programas
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          npm install --no-audit --no-fund
+          pip install -q -r pipeline/requirements.txt
+
+      - name: Guardar modelos de voz
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: kokoro-v1.0
+
+      - name: Descargar voz Kokoro (solo la primera vez)
+        run: |
+          mkdir -p models out public
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -f models/$f ] || curl -sSL -o models/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
+          done
+
+      - name: 1. Guion y escenas (Gemini)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IDEA: ${{ github.event.inputs.idea }}
+        run: node pipeline/guion.mjs
+
+      - name: 2. Voz (Kokoro)
+        run: python pipeline/voz.py
+
+      - name: 3. Montaje
+        env:
+          RAFA: ${{ github.event.inputs.rafa }}
+        run: node pipeline/montar.mjs
+
+      - name: 4. Dibujar el vídeo en 3D (lo que más tarda)
+        run: |
+          npx remotion render src/index.ts Video out/video_mudo.mp4 \
+            --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error
+
+      - name: 5. Música, efectos y mezcla
+        run: python pipeline/audio.py
+
+      - name: 6. Portada y textos
+        run: node pipeline/final.mjs
+
+      - name: 7. Publicar en "Mis vídeos"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="video-$(date +%Y%m%d-%H%M)-${{ github.run_number }}"
+          gh release create "$TAG" out/video.mp4 out/portada.jpg out/textos.txt \
+            --title "$(cat out/titulo.txt)" --notes-file out/notas.md
+          git config user.name "fabrica-bot"
+          git config user.email "fabrica-bot@users.noreply.github.com"
+          git add historial.json
+          git commit -m "Historial: $(cat out/titulo.txt)" || true
+          git pull --rebase -q || true
+          git push || true
