@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fábrica de vídeos · Curiosidades al Día</title>
+<style>
+  :root { --ink:#17110c; --bg:#fff6e6; --tq:#21b8b0; --pk:#ff3fa4; --yl:#ffd400; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--tq); padding: 18px 16px; border-bottom: 5px solid var(--ink); }
+  header h1 { margin:0; font-size: 26px; font-weight: 900; }
+  header p { margin: 4px 0 0; font-weight: 600; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .card { background:#fff; border: 4px solid var(--ink); border-radius: 18px; padding: 16px; margin-bottom: 18px; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+  h2 { margin: 0 0 10px; font-size: 21px; }
+  textarea { width:100%; min-height: 110px; font-size: 18px; padding: 12px; border: 3px solid var(--ink); border-radius: 12px; font-family: inherit; }
+  button, .btn { display:inline-block; font-size: 19px; font-weight: 800; padding: 14px 20px; border: 4px solid var(--ink); border-radius: 14px; background: var(--yl); color: var(--ink); cursor: pointer; text-decoration: none; box-shadow: 0 5px 0 var(--ink); margin: 6px 6px 0 0; }
+  button:active, .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+  .grande { width: 100%; font-size: 23px; background: var(--pk); color: #fff; }
+  .gris { background: #eee; font-size: 16px; padding: 10px 14px; }
+  label { font-weight: 700; display:block; margin: 12px 0 6px; }
+  select, input[type=password], input[type=text] { font-size: 17px; padding: 10px; border: 3px solid var(--ink); border-radius: 10px; width: 100%; }
+  .run { padding: 10px; border-radius: 10px; background: #f4f4f4; margin-top: 8px; font-weight: 600; }
+  .ok { background: #d9f7d9; } .mal { background: #ffd9d9; } .va { background: #fff1b8; }
+  video { width: 100%; border-radius: 12px; background: #000; margin-top: 8px; max-height: 70vh; }
+  .vid h3 { margin: 4px 0; }
+  .txt { white-space: pre-wrap; background: #f7f7f7; border-radius: 10px; padding: 10px; font-size: 15px; margin-top: 8px; }
+  .aviso { font-size: 15px; background: #eef9ff; border-radius: 10px; padding: 10px; margin-top: 10px; }
+  .oculto { display: none; }
+  small { color: #555; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Fábrica de vídeos</h1>
+  <p>Curiosidades al Día · con Rafa</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Pide un vídeo</h2>
+    <textarea id="idea" placeholder="Ej.: el hombre que vivió 30 años en una isla sin saber que la guerra había acabado. (Si lo dejas vacío, la IA elige una historia)."></textarea>
+    <label for="rafa">¿Sale Rafa?</label>
+    <select id="rafa"><option value="si">Sí, al principio y al final</option><option value="no">No</option></select>
+    <button class="grande" id="crear">✨ Crear vídeo</button>
+    <div id="msg" class="aviso oculto"></div>
+    <div id="sinLlave" class="aviso oculto">
+      Para crear vídeos desde aquí necesitas pegar una vez tu <b>llave de GitHub</b> (mira el LEEME).<br>
+      También puedes crearlo en GitHub directamente:<br>
+      <a class="btn gris" id="linkActions" target="_blank">Abrir GitHub → Run workflow</a>
+    </div>
+    <details style="margin-top:12px">
+      <summary><b>⚙️ Mi llave de GitHub</b></summary>
+      <label for="llave">Pega aquí tu llave (empieza por github_pat_). Se guarda solo en esta tablet.</label>
+      <input type="password" id="llave" placeholder="github_pat_...">
+      <button class="gris" id="guardar">Guardar llave</button>
+      <button class="gris" id="borrar">Borrar llave</button>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>2. En marcha</h2>
+    <small>Un vídeo tarda unos 20-40 minutos. Puedes cerrar la página: se hace solo.</small>
+    <div id="runs">Cargando…</div>
+    <button class="gris" id="refrescar">🔄 Actualizar</button>
+  </section>
+
+  <section class="card">
+    <h2>3. Mis vídeos</h2>
+    <div id="videos">Cargando…</div>
+  </section>
+</main>
+<script>
+// La web averigua sola de qué cuenta y carpeta es (usuario.github.io/carpeta)
+const OWNER = location.hostname.endsWith("github.io") ? location.hostname.split(".")[0] : "gemperhd-creator";
+const REPO = location.hostname.endsWith("github.io") ? (location.pathname.split("/")[1] || "f-brica-videos") : "f-brica-videos";
+const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+const WF = "crear-video.yml";
+const $ = (id) => document.getElementById(id);
+$("linkActions").href = `https://github.com/${OWNER}/${REPO}/actions/workflows/${WF}`;
+
+const llave = () => { try { return localStorage.getItem("llave") || ""; } catch (e) { return ""; } };
+const cab = () => { const h = { Accept: "application/vnd.github+json" }; if (llave()) h.Authorization = "Bearer " + llave(); return h; };
+const aviso = (t) => { $("msg").innerHTML = t; $("msg").classList.remove("oculto"); };
+
+$("guardar").onclick = () => { try { localStorage.setItem("llave", $("llave").value.trim()); } catch (e) {} $("llave").value = ""; aviso("✅ Llave guardada en esta tablet."); $("sinLlave").classList.add("oculto"); };
+$("borrar").onclick = () => { try { localStorage.removeItem("llave"); } catch (e) {} aviso("Llave borrada."); };
+
+$("crear").onclick = async () => {
+  if (!llave()) { $("sinLlave").classList.remove("oculto"); return; }
+  $("crear").disabled = true;
+  aviso("⏳ Enviando el pedido…");
+  try {
+    const r = await fetch(`${API}/actions/workflows/${WF}/dispatches`, {
+      method: "POST", headers: { ...cab(), "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main", inputs: { idea: $("idea").value.trim(), rafa: $("rafa").value } }),
+    });
+    if (r.status === 204) { aviso("🎉 ¡Pedido hecho! Mira «En marcha». Tardará unos 20-40 minutos."); $("idea").value = ""; setTimeout(cargarRuns, 4000); }
+    else if (r.status === 401 || r.status === 403 || r.status === 404) aviso("❌ La llave no vale o no tiene permiso de <b>Actions: Read and write</b> en esta carpeta.");
+    else aviso("❌ Error " + r.status + ": " + (await r.text()).slice(0, 200));
+  } catch (e) { aviso("❌ Sin conexión: " + e); }
+  $("crear").disabled = false;
+};
+
+const fecha = (s) => new Date(s).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+let timer = null;
+async function cargarRuns() {
+  try {
+    const r = await fetch(`${API}/actions/workflows/${WF}/runs?per_page=5`, { headers: cab() });
+    const j = await r.json();
+    const runs = j.workflow_runs || [];
+    if (!runs.length) { $("runs").innerHTML = "<div class='run'>Aún no has pedido ningún vídeo.</div>"; return; }
+    let activos = false;
+    $("runs").innerHTML = runs.map((x) => {
+      let cls = "va", txt = "⏳ Haciéndose…";
+      if (x.status === "queued") txt = "🕐 En cola…";
+      if (x.status === "completed") {
+        activos = activos || false;
+        if (x.conclusion === "success") { cls = "ok"; txt = "✅ Terminado"; }
+        else if (x.conclusion === "cancelled") { cls = "mal"; txt = "⛔ Cancelado"; }
+        else { cls = "mal"; txt = "❌ Falló — toca para ver el error"; }
+      } else activos = true;
+      return `<div class="run ${cls}"><a href="${x.html_url}" target="_blank" style="color:inherit">${txt}</a><br><small>${fecha(x.created_at)}</small></div>`;
+    }).join("");
+    clearTimeout(timer);
+    if (activos) timer = setTimeout(() => { cargarRuns(); cargarVideos(); }, 60000);
+  } catch (e) { $("runs").innerHTML = "No se pudo cargar (" + e + ")"; }
+}
+
+const copiar = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = "✅ Copiado"; setTimeout(() => (b.textContent = b.dataset.l), 1500); } catch (e) { alert(t); } };
+
+async function cargarVideos() {
+  try {
+    const r = await fetch(`${API}/releases?per_page=20`, { headers: cab() });
+    const rel = await r.json();
+    if (!Array.isArray(rel) || !rel.length) { $("videos").innerHTML = "Todavía no hay vídeos. ¡Pide el primero!"; return; }
+    $("videos").innerHTML = "";
+    rel.forEach((x, i) => {
+      const mp4 = (x.assets || []).find((a) => a.name.endsWith(".mp4"));
+      const jpg = (x.assets || []).find((a) => a.name.endsWith(".jpg"));
+      let info = {}; try { info = JSON.parse(x.body || "{}"); } catch (e) {}
+      const d = document.createElement("div");
+      d.className = "vid card";
+      d.style.boxShadow = "none";
+      d.innerHTML = `<h3>${x.name}</h3><small>${fecha(x.created_at)}</small>
+        ${mp4 ? `<video controls preload="none" playsinline ${jpg ? `poster="${jpg.browser_download_url}"` : ""} src="${mp4.browser_download_url}"></video>
+        <a class="btn" href="${mp4.browser_download_url}" download>⬇️ Descargar vídeo</a>` : "<p>Sin vídeo</p>"}
+        ${jpg ? `<a class="btn gris" href="${jpg.browser_download_url}" download>🖼️ Portada</a>` : ""}`;
+      [["Título", info.titulo], ["Descripción", info.descripcion], ["Comentario para fijar", info.comentario]].forEach(([k, v]) => {
+        if (!v) return;
+        const b = document.createElement("button");
+        b.className = "gris"; b.textContent = "📋 Copiar " + k.toLowerCase(); b.dataset.l = b.textContent;
+        b.onclick = () => copiar(v, b);
+        d.appendChild(b);
+      });
+      if (info.guion) { const g = document.createElement("details"); g.innerHTML = `<summary>Ver guion</summary><div class="txt"></div>`; g.querySelector(".txt").textContent = info.guion; d.appendChild(g); }
+      $("videos").appendChild(d);
+    });
+  } catch (e) { $("videos").innerHTML = "No se pudo cargar (" + e + ")"; }
+}
+$("refrescar").onclick = () => { cargarRuns(); cargarVideos(); };
+cargarRuns(); cargarVideos();
+</script>
+</body>
+</html>
