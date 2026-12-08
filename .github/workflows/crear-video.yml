@@ -1,6 +1,8 @@
 name: Crear vídeo
 
 on:
+  schedule:
+    - cron: "0 9 * * *"
   workflow_dispatch:
     inputs:
       idea:
@@ -57,7 +59,7 @@ jobs:
             [ -f models/$f ] || curl -sSL -o models/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
           done
 
-      - name: 1. Guion y escenas (Gemini)
+      - name: 1. Buscar virales, guion y escenas (Gemini)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           IDEA: ${{ github.event.inputs.idea }}
@@ -87,11 +89,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="video-$(date +%Y%m%d-%H%M)-${{ github.run_number }}"
-          gh release create "$TAG" out/video.mp4 out/portada.jpg out/textos.txt \
-            --title "$(cat out/titulo.txt)" --notes-file out/notas.md
-          git config user.name "fabrica-bot"
-          git config user.email "fabrica-bot@users.noreply.github.com"
-          git add historial.json
-          git commit -m "Historial: $(cat out/titulo.txt)" || true
-          git pull --rebase -q || true
-          git push || true
+          gh release
