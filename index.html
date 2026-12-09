@@ -43,10 +43,14 @@
     <select id="serie"><option value="curiosidades">🧠 Curiosidades al Día</option><option value="leo">🦹 Leo el atracador (episodio siguiente)</option></select>
     <label for="idea">Idea o indicación</label>
     <textarea id="idea" placeholder="Curiosidades: el tema (o vacío y la IA elige). Leo: déjalo vacío y cuenta los votos solo (o escribe, por ejemplo, «ganó la B»)."></textarea>
+    <label for="entorno">Decorado</label>
+    <select id="entorno"><option value="3d">3D (como ahora)</option><option value="2d">2D (dibujo plano)</option></select>
     <label for="rafa">¿Sale Rafa?</label>
     <select id="rafa"><option value="si">Sí, al final</option><option value="no">No</option></select>
-    <label for="publicar">¿Programarlo solo en Instagram y YouTube?</label>
-    <select id="publicar"><option value="si">Sí, a las 14:00 o 20:00</option><option value="no">No, lo subo yo</option></select>
+    <label for="publicar">¿A qué cuentas lo subo?</label>
+    <select id="publicar"><option value="si">A las de su serie (a su hora)</option><option value="curiosidades">A las de Curiosidades al Día</option><option value="leo">A las de Leo</option><option value="no">A ninguna, lo subo yo</option></select>
+    <label for="hora">¿A qué hora se publica? (déjalo vacío para la hora de siempre)</label>
+    <input id="hora" type="time" style="width:100%;font-size:18px;padding:10px;box-sizing:border-box">
     <button class="grande" id="crear">✨ Crear vídeo</button>
     <div id="msg" class="aviso oculto"></div>
     <div id="sinLlave" class="aviso oculto">
@@ -98,7 +102,7 @@ $("crear").onclick = async () => {
   try {
     const r = await fetch(`${API}/actions/workflows/${WF}/dispatches`, {
       method: "POST", headers: { ...cab(), "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "main", inputs: { serie: $("serie").value, idea: $("idea").value.trim(), rafa: $("rafa").value, publicar: $("publicar").value } }),
+      body: JSON.stringify({ ref: "main", inputs: { serie: $("serie").value, idea: $("idea").value.trim(), entorno: $("entorno").value, rafa: $("rafa").value, publicar: $("publicar").value, hora: $("hora").value } }),
     });
     if (r.status === 204) { aviso("🎉 ¡Pedido hecho! Mira «En marcha». Tardará unos 20-40 minutos."); $("idea").value = ""; setTimeout(cargarRuns, 4000); }
     else if (r.status === 401 || r.status === 403 || r.status === 404) aviso("❌ La llave no vale o no tiene permiso de <b>Actions: Read and write</b> en esta carpeta.");
