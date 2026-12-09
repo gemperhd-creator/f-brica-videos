@@ -1,0 +1,214 @@
+name: Crear vídeo
+
+on:
+  schedule:
+    - cron: "0 9 * * *"   # 10:00 en España: Curiosidades al Día
+    - cron: "0 14 * * *"  # 15:00 en España: Leo el atracador
+  workflow_dispatch:
+    inputs:
+      serie:
+        description: "¿Qué vídeo hago?"
+        type: choice
+        options: ["curiosidades", "leo"]
+        default: "curiosidades"
+      idea:
+        description: "Tema o idea (Curiosidades) o indicación para el episodio (Leo, por ejemplo: ganó la B)"
+        required: false
+        default: ""
+      rafa:
+        description: "¿Sale Rafa al final? (solo Curiosidades)"
+        type: choice
+        options: ["si", "no"]
+        default: "si"
+      publicar:
+        description: "¿Programarlo solo en las redes (Zernio)?"
+        type: choice
+        options: ["si", "no"]
+        default: "si"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fabrica
+  cancel-in-progress: false
+
+env:
+  SERIE: ${{ github.event.inputs.serie || (github.event.schedule == '0 14 * * *' && 'leo' || 'curiosidades') }}
+
+jobs:
+  guion:
+    name: 1. Guion, voz y montaje
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q fabrica.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar programas
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          npm install --no-audit --no-fund
+          if [ "$SERIE" = "leo" ]; then
+            pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+            pip install -q chatterbox-tts==0.1.7 soundfile
+          else
+            pip install -q -r pipeline/requirements.txt
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: |
+            models
+            ~/.cache/huggingface
+          key: voces-${{ env.SERIE }}-v1
+      - name: Descargar voz Kokoro (Curiosidades, solo la primera vez)
+        if: env.SERIE != 'leo'
+        run: |
+          mkdir -p models out public
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -f models/$f ] || curl -sSL -o models/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
+          done
+      - name: Curiosidades · virales, guion, voz y montaje
+        if: env.SERIE != 'leo'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IDEA: ${{ github.event.inputs.idea }}
+          RAFA: ${{ github.event.inputs.rafa }}
+        run: |
+          node pipeline/guion.mjs
+          python pipeline/voz.py
+          node pipeline/montar.mjs
+      - name: Leo · guion, voz clonada y montaje
+        if: env.SERIE == 'leo'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IDEA: ${{ github.event.inputs.idea }}
+          ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
+          ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+        run: |
+          mkdir -p out public
+          node pipeline/leo_guion.mjs
+          python pipeline/leo_voz.py
+          node pipeline/leo_montar.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trabajo
+          path: |
+            out
+            public/voz_lenta.wav
+            src/data.json
+            src/leo/data_leo.json
+          retention-days: 2
+
+  dibujar:
+    name: 2. Dibujar en 3D (trozo ${{ matrix.parte }})
+    needs: guion
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q fabrica.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: trabajo
+      - name: Dibujar mi trozo
+        run: |
+          if [ "$SERIE" = "leo" ]; then COMP=Leo; DATA=src/leo/data_leo.json; else COMP=Video; DATA=src/data.json; fi
+          N=$(node -e "console.log(require('./$DATA').durationFrames)")
+          P=${{ matrix.parte }}
+          T=$(( (N + 5) / 6 ))
+          A=$(( P * T ))
+          B=$(( A + T - 1 ))
+          [ $B -ge $N ] && B=$(( N - 1 ))
+          echo "$COMP: fotogramas $A-$B de $N"
+          mkdir -p partes
+          for intento in 1 2; do
+            npx remotion render src/index.ts $COMP partes/parte_$P.mp4 \
+              --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error --timeout=600000 && break
+            echo "Reintento del trozo $P"
+          done
+          test -f partes/parte_$P.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parte-${{ matrix.parte }}
+          path: partes
+          retention-days: 2
+
+  final:
+    name: 3. Unir, música y publicar
+    needs: dibujar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q fabrica.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar programas
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q soundfile numpy scipy
+      - uses: actions/download-artifact@v4
+        with:
+          name: trabajo
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parte-*
+          path: partes
+          merge-multiple: true
+      - name: Unir los trozos
+        run: |
+          for i in 0 1 2 3 4 5; do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
+          ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy out/video_mudo.mp4
+      - name: Música, efectos y mezcla
+        run: |
+          if [ "$SERIE" = "leo" ]; then export DATA=src/leo/data_leo.json; fi
+          python pipeline/audio.py
+      - name: Portada y textos
+        run: node pipeline/final.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIDEO-TERMINADO
+          path: |
+            out/video.mp4
+            out/portada.jpg
+            out/textos.txt
+          retention-days: 30
+      - name: Publicar en "Mis vídeos"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$SERIE-$(date +%Y%m%d-%H%M)-${{ github.run_number }}"
+          gh release create "$TAG" out/video.mp4 out/portada.jpg out/textos.txt \
+            --title "$(cat out/titulo.txt)" --notes-file out/notas.md
+          git config user.name "fabrica-bot"
+          git config user.email "fabrica-bot@users.noreply.github.com"
+          [ -f historial.json ] && git add historial.json
+          [ -f estado_leo.json ] && git add estado_leo.json
+          git commit -m "Guardar: $(cat out/titulo.txt)" || true
+          git pull --rebase -q || true
+          git push || true
+      - name: Programar en redes (Zernio)
+        env:
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
+          ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+          PUBLICAR: ${{ github.event.inputs.publicar }}
+        run: node pipeline/publicar.mjs
