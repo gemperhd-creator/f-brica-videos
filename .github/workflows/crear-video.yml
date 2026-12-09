@@ -14,6 +14,11 @@ on:
         type: choice
         options: ["si", "no"]
         default: "si"
+      publicar:
+        description: "¿Programarlo solo en Instagram y YouTube (Zernio)?"
+        type: choice
+        options: ["si", "no"]
+        default: "si"
 
 permissions:
   contents: write
@@ -76,6 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
+      fail-fast: false
       matrix:
         parte: [0, 1, 2, 3, 4, 5]
     steps:
@@ -98,8 +104,12 @@ jobs:
           [ $B -ge $N ] && B=$(( N - 1 ))
           echo "Fotogramas $A-$B de $N"
           mkdir -p partes
-          npx remotion render src/index.ts Video partes/parte_$P.mp4 \
-            --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error
+          for intento in 1 2; do
+            npx remotion render src/index.ts Video partes/parte_$P.mp4 \
+              --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error --timeout=600000 && break
+            echo "Reintento del trozo $P"
+          done
+          test -f partes/parte_$P.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: parte-${{ matrix.parte }}
@@ -161,3 +171,9 @@ jobs:
           git commit -m "Historial: $(cat out/titulo.txt)" || true
           git pull --rebase -q || true
           git push || true
+      - name: Programar en redes (Zernio)
+        env:
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+          PUBLICAR: ${{ github.event.inputs.publicar }}
+        run: node pipeline/publicar.mjs
