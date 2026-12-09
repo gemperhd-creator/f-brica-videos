@@ -1,0 +1,68 @@
+name: Prueba de decorado (Blender en Kaggle)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: decorado-kaggle
+  cancel-in-progress: false
+
+jobs:
+  kaggle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Preparar el trabajo para Kaggle
+        run: |
+          if [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; then echo "::error::Faltan KAGGLE_USERNAME o KAGGLE_KEY en los secretos de GitHub."; exit 1; fi
+          pip install -q -U kaggle six
+          unzip -oq fabrica.zip 'kaggle/*'
+          mkdir k
+          python - <<'PY'
+          import json, os
+          p = json.load(open("kaggle/personajes.json"))
+          src = open("kaggle/decorado.py").read()
+          open("k/script.py", "w").write("PERSONAJES = " + json.dumps(p) + "\n" + src)
+          u = os.environ["KAGGLE_USERNAME"]
+          json.dump({"id": f"{u}/fabrica-decorado", "title": "fabrica decorado", "code_file": "script.py",
+                     "language": "python", "kernel_type": "script", "is_private": True, "enable_gpu": True,
+                     "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": [],
+                     "competition_sources": [], "kernel_sources": []}, open("k/kernel-metadata.json", "w"))
+          PY
+      - name: Mandarlo a Kaggle
+        run: kaggle kernels push -p k 2>&1 | tail -5
+      - name: Esperar a que Kaggle termine (puede tardar 1 hora)
+        run: |
+          sleep 60
+          for i in $(seq 1 270); do
+            s=$(kaggle kernels status $KAGGLE_USERNAME/fabrica-decorado 2>&1); echo "$(date +%T) $s"
+            case "$s" in *RUNNING*|*QUEUED*|*queued*|*running*) sleep 60;; *) break;; esac
+          done
+          mkdir -p salida
+          kaggle kernels output $KAGGLE_USERNAME/fabrica-decorado -p salida 2>&1 | tail -3
+          find salida -type f | head -50
+      - name: Guardar en «Mis vídeos»
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          D=$(dirname "$(find salida -name 'prueba_blender.mp4' | head -1)" 2>/dev/null)
+          L=$(find salida -name 'log.txt' | head -1)
+          if [ -n "$L" ]; then { echo "### Registro de Kaggle"; echo '```'; tail -n 40 "$L"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+          B=$(find salida -name 'blender.txt' | head -1)
+          if [ -n "$B" ]; then { echo "### Final de Blender"; echo '```'; tail -n 25 "$B"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -z "$D" ] || [ ! -f "$D/prueba_blender.mp4" ]; then echo "::error::Kaggle no devolvió el vídeo. Mira el registro en el resumen."; exit 1; fi
+          echo '{"serie":"curiosidades","titulo":"Prueba de decorado con Blender (Kaggle)","descripcion":"Prueba de decorado hecha con Blender en Kaggle.","comentario":"","guion":""}' > notas.md
+          gh release create "blender-prueba-${{ github.run_number }}" "$D/prueba_blender.mp4" "$D/portada.jpg" $(ls "$D"/plano_medio.jpg "$D"/primer_plano.jpg "$D"/general.jpg 2>/dev/null) \
+            --title "Prueba de decorado con Blender (Kaggle)" --notes-file notas.md
+          echo "### ✅ Listo: mira «Mis vídeos» en tu web" >> "$GITHUB_STEP_SUMMARY"
