@@ -20,7 +20,7 @@ jobs:
       - name: Lanzar en Kaggle
         run: |
           mkdir -p $GITHUB_WORKSPACE/salida; exec > >(tee -a $GITHUB_WORKSPACE/salida/log.txt) 2>&1
-          pip install -q -U kaggle
+          pip install -q -U kaggle six
           kaggle --version
           N=$(cat misterio/kaggle.trigger | tr -d '[:space:]')
           mkdir k && cd k
