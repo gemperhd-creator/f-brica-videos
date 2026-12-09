@@ -1,0 +1,30 @@
+Kaggle CLI 2.2.5
+Kernel version 1 successfully pushed.  Please check progress at https://www.kaggle.com/code/danimurillouyy/misterio-prueba3
+20:40:00 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.QUEUED"
+20:41:01 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:42:01 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:43:02 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:44:02 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:45:03 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:46:03 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:47:04 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:48:05 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:49:05 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:50:06 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:51:06 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:52:07 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:53:07 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:54:08 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:55:09 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.RUNNING"
+20:56:09 danimurillouyy/misterio-prueba3 has status "KernelWorkerStatus.COMPLETE"
+
+Output file downloaded to salida/t_puerta.mp4
+Kernel log downloaded to salida/misterio-prueba3.log 
+total 584
+drwxr-xr-x 2 runner runner   4096 Dec  9 20:56 .
+drwxr-xr-x 7 runner runner   4096 Dec  9 20:39 ..
+-rw-r--r-- 1 runner runner   1619 Dec  9 20:56 log.txt
+-rw-r--r-- 1 runner runner  23273 Dec  9 20:56 misterio-prueba3.log
+-rw-r--r-- 1 runner runner 161273 Dec  9 20:55 t_cama.mp4
+-rw-r--r-- 1 runner runner 241766 Dec  9 20:55 t_pasillo.mp4
+-rw-r--r-- 1 runner runner 147719 Dec  9 20:55 t_puerta.mp4
