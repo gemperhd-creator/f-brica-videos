@@ -174,7 +174,7 @@ async function cargarVideos() {
       if (mp4) {
         const p = document.createElement("details");
         p.style.marginTop = "10px";
-        const hoy = new Date(); const pad = (n) => String(n).padStart(2, "0");
+        const hoy = new Date(Date.now() + 864e5); const pad = (n) => String(n).padStart(2, "0"); // por defecto: mañana
         const dia = `${hoy.getFullYear()}-${pad(hoy.getMonth() + 1)}-${pad(hoy.getDate())}`;
         const serie = (x.tag_name || "").startsWith("leo") ? "leo" : "curiosidades";
         p.innerHTML = `<summary><b>📅 Programar este vídeo</b></summary>
@@ -189,6 +189,7 @@ async function cargarVideos() {
           if (!llave()) { m.textContent = "Primero guarda tu llave en «Mi llave de GitHub»."; return; }
           const fecha = p.querySelector(".pf").value, hora = p.querySelector(".ph").value, cuentas = p.querySelector(".pc").value;
           if (!fecha || !hora) { m.textContent = "Elige el día y la hora."; return; }
+          if (new Date(fecha + "T" + hora) - new Date() < 15 * 60 * 1000) { m.textContent = "⚠️ Ese día y hora ya han pasado (o faltan menos de 15 minutos). Elige uno más tarde."; return; }
           m.textContent = "⏳ Enviando…";
           try {
             const r = await fetch(`${API}/actions/workflows/programar.yml/dispatches`, {
