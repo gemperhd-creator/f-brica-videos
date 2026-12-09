@@ -47,6 +47,7 @@ jobs:
           SERIE: ${{ github.event.inputs.cuentas }}
           PUBLICAR: ${{ github.event.inputs.cuentas }}
           HORA: ${{ github.event.inputs.fecha }} ${{ github.event.inputs.hora }}
+          ESTRICTO: "1"
         run: |
           node pipeline/publicar.mjs || true
           if [ -f out/errores.txt ]; then { echo "### ❌ Lo que dijo Zernio"; echo '```'; cat out/errores.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
