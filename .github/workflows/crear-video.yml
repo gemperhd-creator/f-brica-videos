@@ -222,4 +222,7 @@ jobs:
           ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
           PUBLICAR: ${{ github.event.inputs.publicar }}
           HORA: ${{ github.event.inputs.hora }}
-        run: node pipeline/publicar.mjs
+        run: |
+          node pipeline/publicar.mjs || true
+          if [ -f out/publicado.txt ]; then echo "### ✅ $(cat out/publicado.txt)" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f out/errores.txt ]; then { echo "### ❌ Lo que dijo Zernio"; echo '```'; cat out/errores.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi

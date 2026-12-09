@@ -48,7 +48,8 @@ jobs:
           PUBLICAR: ${{ github.event.inputs.cuentas }}
           HORA: ${{ github.event.inputs.fecha }} ${{ github.event.inputs.hora }}
         run: |
-          node pipeline/publicar.mjs
+          node pipeline/publicar.mjs || true
+          if [ -f out/errores.txt ]; then { echo "### ❌ Lo que dijo Zernio"; echo '```'; cat out/errores.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
           if [ ! -f out/publicado.txt ]; then echo "::error::No se pudo programar en ninguna red."; exit 1; fi
           cat out/publicado.txt
           echo "### ✅ $(cat out/publicado.txt)" >> "$GITHUB_STEP_SUMMARY"
