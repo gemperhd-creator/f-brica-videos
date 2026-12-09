@@ -88,6 +88,8 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           IDEA: ${{ github.event.inputs.idea }}
+          ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
+          ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
         run: |
           mkdir -p out public
           node pipeline/leo_guion.mjs
