@@ -41,7 +41,9 @@
     <h2>1. Pide un vídeo</h2>
     <textarea id="idea" placeholder="Ej.: el hombre que vivió 30 años en una isla sin saber que la guerra había acabado. (Si lo dejas vacío, la IA elige una historia)."></textarea>
     <label for="rafa">¿Sale Rafa?</label>
-    <select id="rafa"><option value="si">Sí, al principio y al final</option><option value="no">No</option></select>
+    <select id="rafa"><option value="si">Sí, al final</option><option value="no">No</option></select>
+    <label for="publicar">¿Programarlo solo en Instagram y YouTube?</label>
+    <select id="publicar"><option value="si">Sí, a las 14:00 o 20:00</option><option value="no">No, lo subo yo</option></select>
     <button class="grande" id="crear">✨ Crear vídeo</button>
     <div id="msg" class="aviso oculto"></div>
     <div id="sinLlave" class="aviso oculto">
@@ -93,7 +95,7 @@ $("crear").onclick = async () => {
   try {
     const r = await fetch(`${API}/actions/workflows/${WF}/dispatches`, {
       method: "POST", headers: { ...cab(), "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "main", inputs: { idea: $("idea").value.trim(), rafa: $("rafa").value } }),
+      body: JSON.stringify({ ref: "main", inputs: { idea: $("idea").value.trim(), rafa: $("rafa").value, publicar: $("publicar").value } }),
     });
     if (r.status === 204) { aviso("🎉 ¡Pedido hecho! Mira «En marcha». Tardará unos 20-40 minutos."); $("idea").value = ""; setTimeout(cargarRuns, 4000); }
     else if (r.status === 401 || r.status === 403 || r.status === 404) aviso("❌ La llave no vale o no tiene permiso de <b>Actions: Read and write</b> en esta carpeta.");
