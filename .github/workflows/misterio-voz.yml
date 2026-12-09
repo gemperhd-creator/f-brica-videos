@@ -1,0 +1,36 @@
+name: Misterio voz
+on:
+  push:
+    branches: [misterio]
+    paths: ["misterio/voz.trigger"]
+permissions:
+  contents: write
+jobs:
+  voz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        trozo: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Instalar
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+          pip install -q chatterbox-tts==0.1.7 soundfile
+      - name: Voz
+        run: |
+          P=$(cat misterio/voz.trigger)
+          N=$(grep -c . misterio/guion_$P.txt)
+          T=${{ matrix.trozo }}
+          INI=$(( (N*T+5)/6 )); FIN=$(( (N*(T+1)+5)/6 ))
+          python misterio/voz_lineas.py misterio/guion_$P.txt misterio/referencia.wav $INI $FIN salida
+      - name: Subir
+        run: |
+          P=$(cat misterio/voz.trigger)
+          cd salida && git init -q && git checkout -q -b out && git add . && git -c user.name=bot -c user.email=bot@x commit -qm voz
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" out:refs/heads/out-voz-$P-${{ matrix.trozo }}
