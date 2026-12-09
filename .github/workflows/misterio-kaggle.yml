@@ -19,7 +19,9 @@ jobs:
         with: {python-version: "3.11"}
       - name: Lanzar en Kaggle
         run: |
+          mkdir -p $GITHUB_WORKSPACE/salida; exec > >(tee -a $GITHUB_WORKSPACE/salida/log.txt) 2>&1
           pip install -q -U kaggle
+          kaggle --version
           N=$(cat misterio/kaggle.trigger | tr -d '[:space:]')
           mkdir k && cd k
           python - <<PY
@@ -31,7 +33,9 @@ jobs:
           PY
           kaggle kernels push -p . 2>&1 | tail -3
       - name: Esperar
+        if: always()
         run: |
+          exec > >(tee -a $GITHUB_WORKSPACE/salida/log.txt) 2>&1
           N=$(cat misterio/kaggle.trigger | tr -d '[:space:]')
           for i in $(seq 1 320); do
             s=$(kaggle kernels status $KAGGLE_USERNAME/misterio-$N 2>&1); echo "$(date +%T) $s"
