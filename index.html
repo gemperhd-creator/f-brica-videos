@@ -20,7 +20,7 @@
   .grande { width: 100%; font-size: 23px; background: var(--pk); color: #fff; }
   .gris { background: #eee; font-size: 16px; padding: 10px 14px; }
   label { font-weight: 700; display:block; margin: 12px 0 6px; }
-  select, input[type=password], input[type=text] { font-size: 17px; padding: 10px; border: 3px solid var(--ink); border-radius: 10px; width: 100%; }
+  select, input[type=password], input[type=text], input[type=date], input[type=time] { font-size: 17px; padding: 10px; border: 3px solid var(--ink); border-radius: 10px; width: 100%; }
   .run { padding: 10px; border-radius: 10px; background: #f4f4f4; margin-top: 8px; font-weight: 600; }
   .ok { background: #d9f7d9; } .mal { background: #ffd9d9; } .va { background: #fff1b8; }
   video { width: 100%; border-radius: 12px; background: #000; margin-top: 8px; max-height: 70vh; }
@@ -115,19 +115,20 @@ const fecha = (s) => new Date(s).toLocaleString("es-ES", { day: "numeric", month
 let timer = null;
 async function cargarRuns() {
   try {
-    const r = await fetch(`${API}/actions/workflows/${WF}/runs?per_page=5`, { headers: cab() });
+    const r = await fetch(`${API}/actions/runs?per_page=6`, { headers: cab() });
     const j = await r.json();
     const runs = j.workflow_runs || [];
     if (!runs.length) { $("runs").innerHTML = "<div class='run'>Aún no has pedido ningún vídeo.</div>"; return; }
     let activos = false;
     $("runs").innerHTML = runs.map((x) => {
-      let cls = "va", txt = "⏳ Haciéndose…";
+      const prog = (x.name || "").startsWith("Programar");
+      let cls = "va", txt = prog ? "📅 Programando…" : "⏳ Haciéndose…";
       if (x.status === "queued") txt = "🕐 En cola…";
       if (x.status === "completed") {
         activos = activos || false;
-        if (x.conclusion === "success") { cls = "ok"; txt = "✅ Terminado"; }
+        if (x.conclusion === "success") { cls = "ok"; txt = prog ? "📅 ✅ Programado en las redes" : "✅ Terminado"; }
         else if (x.conclusion === "cancelled") { cls = "mal"; txt = "⛔ Cancelado"; }
-        else { cls = "mal"; txt = "❌ Falló — toca para ver el error"; }
+        else { cls = "mal"; txt = (prog ? "📅 " : "") + "❌ Falló — toca para ver el error"; }
       } else activos = true;
       return `<div class="run ${cls}"><a href="${x.html_url}" target="_blank" style="color:inherit">${txt}</a><br><small>${fecha(x.created_at)}</small></div>`;
     }).join("");
@@ -162,6 +163,36 @@ async function cargarVideos() {
         b.onclick = () => copiar(v, b);
         d.appendChild(b);
       });
+      if (mp4) {
+        const p = document.createElement("details");
+        p.style.marginTop = "10px";
+        const hoy = new Date(); const pad = (n) => String(n).padStart(2, "0");
+        const dia = `${hoy.getFullYear()}-${pad(hoy.getMonth() + 1)}-${pad(hoy.getDate())}`;
+        const serie = (x.tag_name || "").startsWith("leo") ? "leo" : "curiosidades";
+        p.innerHTML = `<summary><b>📅 Programar este vídeo</b></summary>
+          <label>¿A qué cuentas?</label>
+          <select class="pc"><option value="curiosidades">Curiosidades al Día</option><option value="leo">Leo</option></select>
+          <label>Día</label><input class="pf" type="date" value="${dia}" style="width:100%;font-size:18px;padding:10px">
+          <label>Hora (de España)</label><input class="ph" type="time" value="20:00" style="width:100%;font-size:18px;padding:10px">
+          <button class="pb">📅 Programar</button><div class="pm aviso oculto"></div>`;
+        p.querySelector(".pc").value = serie;
+        p.querySelector(".pb").onclick = async () => {
+          const m = p.querySelector(".pm"); m.classList.remove("oculto");
+          if (!llave()) { m.textContent = "Primero guarda tu llave en «Mi llave de GitHub»."; return; }
+          const fecha = p.querySelector(".pf").value, hora = p.querySelector(".ph").value, cuentas = p.querySelector(".pc").value;
+          if (!fecha || !hora) { m.textContent = "Elige el día y la hora."; return; }
+          m.textContent = "⏳ Enviando…";
+          try {
+            const r = await fetch(`${API}/actions/workflows/programar.yml/dispatches`, {
+              method: "POST", headers: { ...cab(), "Content-Type": "application/json" },
+              body: JSON.stringify({ ref: "main", inputs: { tag: x.tag_name, cuentas, fecha, hora } }),
+            });
+            if (r.status === 204) { m.innerHTML = `✅ Pedido hecho: saldrá el <b>${fecha.split("-").reverse().join("/")}</b> a las <b>${hora}</b> en las cuentas de <b>${cuentas === "leo" ? "Leo" : "Curiosidades al Día"}</b>. En 1-2 minutos lo verás en «En marcha».`; setTimeout(cargarRuns, 5000); }
+            else m.textContent = "❌ Error " + r.status + ": " + (await r.text()).slice(0, 200);
+          } catch (e) { m.textContent = "❌ Sin conexión: " + e; }
+        };
+        d.appendChild(p);
+      }
       if (info.guion) { const g = document.createElement("details"); g.innerHTML = `<summary>Ver guion</summary><div class="txt"></div>`; g.querySelector(".txt").textContent = info.guion; d.appendChild(g); }
       $("videos").appendChild(d);
     });
