@@ -23,70 +23,141 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  video:
+  guion:
+    name: 1. Virales, guion, voz y montaje
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
-      - name: Preparar la fábrica
-        run: unzip -o -q fabrica.zip
-
+      - run: unzip -o -q fabrica.zip
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Instalar programas
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           npm install --no-audit --no-fund
           pip install -q -r pipeline/requirements.txt
-
-      - name: Guardar modelos de voz
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: models
           key: kokoro-v1.0
-
       - name: Descargar voz Kokoro (solo la primera vez)
         run: |
           mkdir -p models out public
           for f in kokoro-v1.0.onnx voices-v1.0.bin; do
             [ -f models/$f ] || curl -sSL -o models/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
           done
-
-      - name: 1. Buscar virales, guion y escenas (Gemini)
+      - name: Buscar virales, guion y escenas (Gemini)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           IDEA: ${{ github.event.inputs.idea }}
         run: node pipeline/guion.mjs
-
-      - name: 2. Voz (Kokoro)
+      - name: Voz (Kokoro)
         run: python pipeline/voz.py
-
-      - name: 3. Montaje
+      - name: Montaje
         env:
           RAFA: ${{ github.event.inputs.rafa }}
         run: node pipeline/montar.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trabajo
+          path: |
+            out
+            public/voz_lenta.wav
+            src/data.json
+          retention-days: 2
 
-      - name: 4. Dibujar el vídeo en 3D (lo que más tarda)
+  dibujar:
+    name: 2. Dibujar en 3D (trozo ${{ matrix.parte }})
+    needs: guion
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q fabrica.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: trabajo
+      - name: Dibujar mi trozo
         run: |
-          npx remotion render src/index.ts Video out/video_mudo.mp4 \
-            --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error
+          N=$(node -e "console.log(require('./src/data.json').durationFrames)")
+          P=${{ matrix.parte }}
+          T=$(( (N + 5) / 6 ))
+          A=$(( P * T ))
+          B=$(( A + T - 1 ))
+          [ $B -ge $N ] && B=$(( N - 1 ))
+          echo "Fotogramas $A-$B de $N"
+          mkdir -p partes
+          npx remotion render src/index.ts Video partes/parte_$P.mp4 \
+            --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parte-${{ matrix.parte }}
+          path: partes
+          retention-days: 2
 
-      - name: 5. Música, efectos y mezcla
+  final:
+    name: 3. Unir, música y publicar
+    needs: dibujar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q fabrica.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar programas
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q soundfile numpy scipy
+      - uses: actions/download-artifact@v4
+        with:
+          name: trabajo
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parte-*
+          path: partes
+          merge-multiple: true
+      - name: Unir los trozos
+        run: |
+          for i in 0 1 2 3 4 5; do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
+          ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy out/video_mudo.mp4
+      - name: Música, efectos y mezcla
         run: python pipeline/audio.py
-
-      - name: 6. Portada y textos
+      - name: Portada y textos
         run: node pipeline/final.mjs
-
-      - name: 7. Publicar en "Mis vídeos"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIDEO-TERMINADO
+          path: |
+            out/video.mp4
+            out/portada.jpg
+            out/textos.txt
+          retention-days: 30
+      - name: Publicar en "Mis vídeos"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="video-$(date +%Y%m%d-%H%M)-${{ github.run_number }}"
-          gh release
+          gh release create "$TAG" out/video.mp4 out/portada.jpg out/textos.txt \
+            --title "$(cat out/titulo.txt)" --notes-file out/notas.md
+          git config user.name "fabrica-bot"
+          git config user.email "fabrica-bot@users.noreply.github.com"
+          git add historial.json
+          git commit -m "Historial: $(cat out/titulo.txt)" || true
+          git pull --rebase -q || true
+          git push || true
