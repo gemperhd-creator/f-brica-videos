@@ -111,12 +111,19 @@ $("crear").onclick = async () => {
   $("crear").disabled = false;
 };
 
+const errorTxt = (st, j) => {
+  const m = (j && j.message) || "";
+  if (st === 401) return "❌ Tu llave de GitHub no vale (caducada o mal copiada). Abre «⚙️ Mi llave de GitHub», pulsa «Borrar llave», pega una llave nueva y pulsa «Guardar llave».";
+  if (st === 403 && /rate limit/i.test(m)) return "⏳ GitHub ha puesto un límite de visitas sin llave. Guarda tu llave en «⚙️ Mi llave de GitHub» y pulsa «Actualizar».";
+  return "❌ Error " + st + ": " + m;
+};
 const fecha = (s) => new Date(s).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 let timer = null;
 async function cargarRuns() {
   try {
     const r = await fetch(`${API}/actions/runs?per_page=6`, { headers: cab() });
     const j = await r.json();
+    if (!r.ok) { $("runs").innerHTML = "<div class='run mal'>" + errorTxt(r.status, j) + "</div>"; return; }
     const runs = j.workflow_runs || [];
     if (!runs.length) { $("runs").innerHTML = "<div class='run'>Aún no has pedido ningún vídeo.</div>"; return; }
     let activos = false;
@@ -143,6 +150,7 @@ async function cargarVideos() {
   try {
     const r = await fetch(`${API}/releases?per_page=20`, { headers: cab() });
     const rel = await r.json();
+    if (!r.ok) { $("videos").innerHTML = "<div class='run mal'>" + errorTxt(r.status, rel) + "</div>"; return; }
     if (!Array.isArray(rel) || !rel.length) { $("videos").innerHTML = "Todavía no hay vídeos. ¡Pide el primero!"; return; }
     $("videos").innerHTML = "";
     rel.forEach((x, i) => {
