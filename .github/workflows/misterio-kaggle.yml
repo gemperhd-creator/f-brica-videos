@@ -1,0 +1,47 @@
+name: Misterio Kaggle
+on:
+  push:
+    branches: [misterio]
+    paths: ["misterio/kaggle.trigger"]
+permissions:
+  contents: write
+jobs:
+  kaggle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Lanzar en Kaggle
+        run: |
+          pip install -q -U kaggle
+          N=$(cat misterio/kaggle.trigger | tr -d '[:space:]')
+          mkdir k && cd k
+          python - <<PY
+          import json
+          P=json.load(open("../misterio/kag/$N.json"))
+          src=open("../misterio/kag/wan.py").read()
+          open("script.py","w").write("PROMPTS = "+json.dumps(P)+"\n"+src)
+          json.dump({"id":"$KAGGLE_USERNAME/misterio-$N","title":"misterio $N","code_file":"script.py","language":"python","kernel_type":"script","is_private":True,"enable_gpu":True,"enable_internet":True,"machine_shape":"NvidiaTeslaT4","dataset_sources":[],"competition_sources":[],"kernel_sources":[]},open("kernel-metadata.json","w"))
+          PY
+          kaggle kernels push -p . 2>&1 | tail -3
+      - name: Esperar
+        run: |
+          N=$(cat misterio/kaggle.trigger | tr -d '[:space:]')
+          for i in $(seq 1 320); do
+            s=$(kaggle kernels status $KAGGLE_USERNAME/misterio-$N 2>&1); echo "$(date +%T) $s"
+            case "$s" in *RUNNING*|*QUEUED*|*queued*|*running*) sleep 60;; *) break;; esac
+          done
+          mkdir -p salida && kaggle kernels output $KAGGLE_USERNAME/misterio-$N -p salida 2>&1 | tail -3
+          ls -la salida
+      - name: Subir
+        if: always()
+        run: |
+          N=$(cat misterio/kaggle.trigger | tr -d '[:space:]')
+          mkdir -p salida && cd salida && echo "$N" > _hecho.txt && git init -q && git checkout -q -b out && git add . && git -c user.name=bot -c user.email=bot@x commit -qm kag
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" out:refs/heads/out-kag-$N
