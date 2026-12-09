@@ -68,6 +68,13 @@
   </section>
 
   <section class="card">
+    <h2>🧪 Prueba: decorado con Blender</h2>
+    <small>Hace en el ordenador gratis de Kaggle una escena de prueba con Blender (plaza de ladrillo, barriles, cajones… y dos personajes). Tarda alrededor de 1 hora. El resultado sale en «Mis vídeos».</small><br>
+    <button class="gris" id="blender">🧪 Probar decorado con Blender</button>
+    <div id="msgB" class="aviso oculto"></div>
+  </section>
+
+  <section class="card">
     <h2>2. En marcha</h2>
     <small>Un vídeo tarda unos 20-40 minutos. Puedes cerrar la página: se hace solo.</small>
     <div id="runs">Cargando…</div>
@@ -117,6 +124,16 @@ const errorTxt = (st, j) => {
   if (st === 403 && /rate limit/i.test(m)) return "⏳ GitHub ha puesto un límite de visitas sin llave. Guarda tu llave en «⚙️ Mi llave de GitHub» y pulsa «Actualizar».";
   return "❌ Error " + st + ": " + m;
 };
+$("blender").onclick = async () => {
+  const m = $("msgB"); m.classList.remove("oculto");
+  if (!llave()) { m.textContent = "Primero guarda tu llave en «Mi llave de GitHub»."; return; }
+  m.textContent = "⏳ Enviando…";
+  try {
+    const r = await fetch(`${API}/actions/workflows/decorado-kaggle.yml/dispatches`, { method: "POST", headers: { ...cab(), "Content-Type": "application/json" }, body: JSON.stringify({ ref: "main" }) });
+    m.textContent = r.status === 204 ? "✅ Pedido hecho. Míralo en «En marcha»; tardará alrededor de 1 hora." : "❌ Error " + r.status + ": " + (await r.text()).slice(0, 200);
+    if (r.status === 204) setTimeout(cargarRuns, 5000);
+  } catch (e) { m.textContent = "❌ Sin conexión: " + e; }
+};
 const fecha = (s) => new Date(s).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 let timer = null;
 async function cargarRuns() {
@@ -129,11 +146,13 @@ async function cargarRuns() {
     let activos = false;
     $("runs").innerHTML = runs.map((x) => {
       const prog = (x.name || "").startsWith("Programar");
-      let cls = "va", txt = prog ? "📅 Programando…" : "⏳ Haciéndose…";
+      const bl = (x.name || "").startsWith("Prueba de decorado");
+      if (!prog && !bl && !(x.name || "").startsWith("Crear")) return "";
+      let cls = "va", txt = prog ? "📅 Programando…" : bl ? "🧪 Haciendo el decorado en Kaggle…" : "⏳ Haciéndose…";
       if (x.status === "queued") txt = "🕐 En cola…";
       if (x.status === "completed") {
         activos = activos || false;
-        if (x.conclusion === "success") { cls = "ok"; txt = prog ? "📅 ✅ Programado en las redes" : "✅ Terminado"; }
+        if (x.conclusion === "success") { cls = "ok"; txt = prog ? "📅 ✅ Programado en las redes" : bl ? "🧪 ✅ Decorado de prueba listo (míralo en «Mis vídeos»)" : "✅ Terminado"; }
         else if (x.conclusion === "cancelled") { cls = "mal"; txt = "⛔ Cancelado"; }
         else { cls = "mal"; txt = (prog ? "📅 " : "") + "❌ Falló — toca para ver el error"; }
       } else activos = true;
