@@ -34,12 +34,15 @@
 <body>
 <header>
   <h1>🎬 Fábrica de vídeos</h1>
-  <p>Curiosidades al Día · con Rafa</p>
+  <p>Curiosidades al Día · Leo el atracador</p>
 </header>
 <main>
   <section class="card">
     <h2>1. Pide un vídeo</h2>
-    <textarea id="idea" placeholder="Ej.: el hombre que vivió 30 años en una isla sin saber que la guerra había acabado. (Si lo dejas vacío, la IA elige una historia)."></textarea>
+    <label for="serie">¿Qué vídeo?</label>
+    <select id="serie"><option value="curiosidades">🧠 Curiosidades al Día</option><option value="leo">🦹 Leo el atracador (episodio siguiente)</option></select>
+    <label for="idea">Idea o indicación</label>
+    <textarea id="idea" placeholder="Curiosidades: el tema (o vacío y la IA elige). Leo: por ejemplo «ganó la B» (o vacío: gana la A)."></textarea>
     <label for="rafa">¿Sale Rafa?</label>
     <select id="rafa"><option value="si">Sí, al final</option><option value="no">No</option></select>
     <label for="publicar">¿Programarlo solo en Instagram y YouTube?</label>
@@ -95,7 +98,7 @@ $("crear").onclick = async () => {
   try {
     const r = await fetch(`${API}/actions/workflows/${WF}/dispatches`, {
       method: "POST", headers: { ...cab(), "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "main", inputs: { idea: $("idea").value.trim(), rafa: $("rafa").value, publicar: $("publicar").value } }),
+      body: JSON.stringify({ ref: "main", inputs: { serie: $("serie").value, idea: $("idea").value.trim(), rafa: $("rafa").value, publicar: $("publicar").value } }),
     });
     if (r.status === 204) { aviso("🎉 ¡Pedido hecho! Mira «En marcha». Tardará unos 20-40 minutos."); $("idea").value = ""; setTimeout(cargarRuns, 4000); }
     else if (r.status === 401 || r.status === 403 || r.status === 404) aviso("❌ La llave no vale o no tiene permiso de <b>Actions: Read and write</b> en esta carpeta.");
