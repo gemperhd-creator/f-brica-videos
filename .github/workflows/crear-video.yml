@@ -15,16 +15,25 @@ on:
         description: "Tema o idea (Curiosidades) o indicación para el episodio (Leo, por ejemplo: ganó la B)"
         required: false
         default: ""
+      entorno:
+        description: "Decorado en 3D o en 2D (solo Curiosidades)"
+        type: choice
+        options: ["3d", "2d"]
+        default: "3d"
       rafa:
         description: "¿Sale Rafa al final? (solo Curiosidades)"
         type: choice
         options: ["si", "no"]
         default: "si"
       publicar:
-        description: "¿Programarlo solo en las redes (Zernio)?"
+        description: "¿Dónde lo subo? (si = a las cuentas de su serie)"
         type: choice
-        options: ["si", "no"]
+        options: ["si", "curiosidades", "leo", "no"]
         default: "si"
+      hora:
+        description: "¿A qué hora se publica? (por ejemplo 18:30; vacío = automática)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -79,6 +88,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           IDEA: ${{ github.event.inputs.idea }}
           RAFA: ${{ github.event.inputs.rafa }}
+          ENTORNO: ${{ github.event.inputs.entorno || '3d' }}
         run: |
           node pipeline/guion.mjs
           python pipeline/voz.py
@@ -211,4 +221,5 @@ jobs:
           ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
           ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
           PUBLICAR: ${{ github.event.inputs.publicar }}
+          HORA: ${{ github.event.inputs.hora }}
         run: node pipeline/publicar.mjs
