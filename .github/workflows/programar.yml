@@ -1,0 +1,54 @@
+name: Programar vídeo
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Vídeo de «Mis vídeos» (su etiqueta, por ejemplo curiosidades-20261209-1112-3)"
+        required: true
+      cuentas:
+        description: "¿A qué cuentas?"
+        type: choice
+        options: ["curiosidades", "leo"]
+        default: "curiosidades"
+      fecha:
+        description: "Día (AAAA-MM-DD)"
+        required: true
+      hora:
+        description: "Hora (HH:MM, hora de España)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  programar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Coger el vídeo de «Mis vídeos»
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          unzip -oq fabrica.zip 'pipeline/*'
+          mkdir -p out
+          gh release download "$TAG" -p "*.mp4" -O out/video.mp4
+          gh release view "$TAG" --json body -q .body > out/notas.md
+          ls -la out
+      - name: Programar en redes (Zernio)
+        env:
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_API_KEY_2: ${{ secrets.ZERNIO_API_KEY_2 }}
+          ZERNIO_API_KEY_3: ${{ secrets.ZERNIO_API_KEY_3 }}
+          SERIE: ${{ github.event.inputs.cuentas }}
+          PUBLICAR: ${{ github.event.inputs.cuentas }}
+          HORA: ${{ github.event.inputs.fecha }} ${{ github.event.inputs.hora }}
+        run: |
+          node pipeline/publicar.mjs
+          if [ ! -f out/publicado.txt ]; then echo "::error::No se pudo programar en ninguna red."; exit 1; fi
+          cat out/publicado.txt
+          echo "### ✅ $(cat out/publicado.txt)" >> "$GITHUB_STEP_SUMMARY"
