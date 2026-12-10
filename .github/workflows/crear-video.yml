@@ -170,19 +170,21 @@ jobs:
         run: |
           echo "ok=false" >> "$GITHUB_OUTPUT"
           sleep 60
-          cola=0; cambiado=0
+          cola=0; cambiado=0; empezado=0
           for i in $(seq 1 44); do
+            # si en 15 minutos Kaggle no ha empezado a dibujar, no se le espera más: se usa el vídeo de GitHub
+            if [ $empezado -eq 0 ] && [ $i -gt 15 ]; then echo "Kaggle no empezó en 15 minutos: uso GitHub"; echo "### Kaggle no dio turno en 15 minutos: se usa el vídeo de GitHub" >> "$GITHUB_STEP_SUMMARY"; break; fi
             s=$(kaggle kernels status $KAGGLE_USERNAME/fabrica-video 2>&1); echo "$(date +%T) $s"
             case "$s" in
               *QUEUED*|*queued*)
                 cola=$((cola+1))
                 # 10 minutos en cola con 2 tarjetas T4: pedir otra tarjeta (P100), que suele tener menos cola
-                if [ $cola -ge 10 ] && [ $cambiado -eq 0 ]; then
+                if [ $cola -ge 8 ] && [ $cambiado -eq 0 ]; then
                   echo "Sin turno para T4 x2: pido una P100"; kaggle kernels push -p k2 2>&1 | tail -3; cambiado=1; cola=0
                   echo "### Kaggle: sin turno con 2 tarjetas T4, se pidió una P100" >> "$GITHUB_STEP_SUMMARY"
                 fi
                 sleep 60;;
-              *RUNNING*|*running*) sleep 60;;
+              *RUNNING*|*running*) empezado=1; sleep 60;;
               *) break;;
             esac
           done
