@@ -336,6 +336,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="$SERIE-$(date +%Y%m%d-%H%M)-${{ github.run_number }}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
           gh release create "$TAG" out/video.mp4 out/portada.jpg out/textos.txt \
             --title "$(cat out/titulo.txt)" --notes-file out/notas.md
           git config user.name "fabrica-bot"
@@ -357,4 +358,6 @@ jobs:
         run: |
           node pipeline/publicar.mjs || true
           if [ -f out/publicado.txt ]; then echo "### ✅ $(cat out/publicado.txt)" >> "$GITHUB_STEP_SUMMARY"; fi
+          # apuntar en «Mis vídeos» que ya está subido/programado y para qué día
+          GH_TOKEN=${{ github.token }} node pipeline/marcar.mjs || true
           if [ -f out/errores.txt ]; then { echo "### ❌ Lo que dijo Zernio"; echo '```'; cat out/errores.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi

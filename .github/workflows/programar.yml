@@ -19,7 +19,7 @@ on:
         required: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   programar:
@@ -51,6 +51,8 @@ jobs:
           ESTRICTO: "1"
         run: |
           node pipeline/publicar.mjs || true
+          # apuntar en «Mis vídeos» que ya está subido/programado y para qué día
+          GH_TOKEN=${{ github.token }} TAG=${{ github.event.inputs.tag }} node pipeline/marcar.mjs || true
           if [ -f out/errores.txt ]; then { echo "### ❌ Lo que dijo Zernio"; echo '```'; cat out/errores.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
           if [ ! -f out/publicado.txt ]; then echo "::error::No se pudo programar en ninguna red."; exit 1; fi
           cat out/publicado.txt

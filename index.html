@@ -25,6 +25,8 @@
   .ok { background: #d9f7d9; } .mal { background: #ffd9d9; } .va { background: #fff1b8; }
   video { width: 100%; border-radius: 12px; background: #000; margin-top: 8px; max-height: 70vh; }
   .vid h3 { margin: 4px 0; }
+  .estado { padding: 10px; border-radius: 10px; margin: 8px 0; font-weight: 700; font-size: 16px; }
+  .est-no { background: #eeeeee; color: #333; } .est-prog { background: #fff1b8; } .est-ok { background: #d9f7d9; }
   .txt { white-space: pre-wrap; background: #f7f7f7; border-radius: 10px; padding: 10px; font-size: 15px; margin-top: 8px; }
   .aviso { font-size: 15px; background: #eef9ff; border-radius: 10px; padding: 10px; margin-top: 10px; }
   .oculto { display: none; }
@@ -187,8 +189,39 @@ async function cargarRuns() {
 
 const copiar = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = "✅ Copiado"; setTimeout(() => (b.textContent = b.dataset.l), 1500); } catch (e) { alert(t); } };
 
+// ¿Está subido? Lo apunta la fábrica en las notas del vídeo (campo "subidas") al programarlo en las redes
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const cuandoTxt = (iso) => {
+  const d = new Date(String(iso).replace(" ", "T")); // hora de España (la del móvil)
+  if (isNaN(d)) return iso;
+  const pad = (n) => String(n).padStart(2, "0");
+  const hoy = new Date(); const man = new Date(Date.now() + 864e5);
+  const mismo = (a, b) => a.toDateString() === b.toDateString();
+  const dia = mismo(d, hoy) ? "hoy" : mismo(d, man) ? "mañana" : `el ${DIAS[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+  return `${dia} a las ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const redesTxt = (r) => (r || []).map((x) => x.replace(/ de (Curiosidades|Leo)$/, "")).join(", ");
+const estadoHTML = (info) => {
+  const subs = Array.isArray(info.subidas) ? info.subidas.filter((x) => x && x.redes && x.redes.length) : [];
+  if (!subs.length) return { html: `<div class="estado est-no">⬜ Todavía NO se ha subido a las redes</div>`, subido: false };
+  const ahora = new Date();
+  const lineas = subs.map((x) => {
+    const futuro = new Date(String(x.cuando).replace(" ", "T")) > ahora;
+    const cuentas = x.cuentas === "leo" ? "Leo" : "Curiosidades al Día";
+    const fallos = x.fallos && x.fallos.length ? `<br><small>⚠️ No se pudo en: ${redesTxt(x.fallos)}</small>` : "";
+    return futuro
+      ? `<div class="estado est-prog">📅 Programado para ${cuandoTxt(x.cuando)}<br><small>Cuentas de ${cuentas}: ${redesTxt(x.redes)}</small>${fallos}</div>`
+      : `<div class="estado est-ok">✅ Ya subido ${cuandoTxt(x.cuando)}<br><small>Cuentas de ${cuentas}: ${redesTxt(x.redes)}</small>${fallos}</div>`;
+  });
+  if (subs.length > 1) lineas.push(`<div class="estado est-no" style="font-size:14px">⚠️ Este vídeo se ha subido ${subs.length} veces</div>`);
+  return { html: lineas.join(""), subido: true };
+};
+
+// vídeos subidos antes de que la fábrica lo apuntara sola (lista guardada en subidas.json)
+let SUBIDAS_VIEJAS = {};
 async function cargarVideos() {
   try {
+    try { const rs = await fetch("subidas.json?t=" + Date.now()); if (rs.ok) SUBIDAS_VIEJAS = await rs.json(); } catch (e) {}
     const r = await fetch(`${API}/releases?per_page=20`, { headers: cab() });
     const rel = await r.json();
     if (!r.ok) { $("videos").innerHTML = "<div class='run mal'>" + errorTxt(r.status, rel) + "</div>"; return; }
@@ -198,10 +231,12 @@ async function cargarVideos() {
       const mp4 = (x.assets || []).find((a) => a.name.endsWith(".mp4"));
       const jpg = (x.assets || []).find((a) => a.name.endsWith(".jpg"));
       let info = {}; try { info = JSON.parse(x.body || "{}"); } catch (e) {}
+      if (SUBIDAS_VIEJAS[x.tag_name]) info.subidas = [...SUBIDAS_VIEJAS[x.tag_name], ...(Array.isArray(info.subidas) ? info.subidas : [])];
       const d = document.createElement("div");
       d.className = "vid card";
       d.style.boxShadow = "none";
-      d.innerHTML = `<h3>${x.name}</h3><small>${fecha(x.created_at)}</small>
+      const est = estadoHTML(info);
+      d.innerHTML = `<h3>${x.name}</h3><small>${fecha(x.created_at)}</small>${mp4 ? est.html : ""}
         ${mp4 ? `<video controls preload="none" playsinline ${jpg ? `poster="${jpg.browser_download_url}"` : ""} src="${mp4.browser_download_url}"></video>
         <a class="btn" href="${mp4.browser_download_url}" download>⬇️ Descargar vídeo</a>` : "<p>Sin vídeo</p>"}
         ${jpg ? `<a class="btn gris" href="${jpg.browser_download_url}" download>🖼️ Portada</a>` : ""}`;
@@ -231,6 +266,7 @@ async function cargarVideos() {
           const fecha = p.querySelector(".pf").value, hora = p.querySelector(".ph").value, cuentas = p.querySelector(".pc").value;
           if (!fecha || !hora) { m.textContent = "Elige el día y la hora."; return; }
           if (new Date(fecha + "T" + hora) - new Date() < 15 * 60 * 1000) { m.textContent = "⚠️ Ese día y hora ya han pasado (o faltan menos de 15 minutos). Elige uno más tarde."; return; }
+          if (est.subido && !confirm("⚠️ Este vídeo YA está subido o programado. ¿Seguro que quieres subirlo otra vez?")) { m.textContent = "No se ha programado nada."; return; }
           m.textContent = "⏳ Enviando…";
           try {
             const r = await fetch(`${API}/actions/workflows/programar.yml/dispatches`, {
