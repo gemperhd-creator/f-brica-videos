@@ -65,18 +65,16 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           npm install --no-audit --no-fund
-          if [ "$SERIE" = "leo" ]; then
-            pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
-            pip install -q chatterbox-tts==0.1.7 soundfile
-          else
-            pip install -q -r pipeline/requirements.txt
-          fi
+          # la voz clonada del creador (Chatterbox) para Leo y para Curiosidades
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+          pip install -q chatterbox-tts==0.1.7 soundfile
+          if [ "$SERIE" != "leo" ]; then pip install -q -r pipeline/requirements.txt || true; fi
       - uses: actions/cache@v4
         with:
           path: |
             models
             ~/.cache/huggingface
-          key: voces-${{ env.SERIE }}-v1
+          key: voces-${{ env.SERIE }}-v2
       - name: Descargar voz Kokoro (Curiosidades, solo la primera vez)
         if: env.SERIE != 'leo'
         run: |
@@ -93,7 +91,8 @@ jobs:
           ENTORNO: ${{ github.event.inputs.entorno || '3d' }}
         run: |
           node pipeline/guion.mjs
-          python pipeline/voz.py
+          # voz clonada del creador con el tono de cada frase; si fallara, la de siempre (Kokoro)
+          VOZ_MAX=76 python pipeline/leo_voz.py || { echo "::warning::La voz clonada falló: uso Kokoro"; python pipeline/voz.py; }
           node pipeline/montar.mjs
       - name: Leo · guion, voz clonada y montaje
         if: env.SERIE == 'leo'
