@@ -1,0 +1,26 @@
+{
+  "episodio": 13,
+  "dias": 18,
+  "plan": 38,
+  "taladro": 41,
+  "votacion": {
+    "pregunta": "COMENTA UNA PALABRA",
+    "A": "CASCO: Quitarle el casco de moto al encapuchado",
+    "B": "DONUT: Interrogar al policía novato por el tique"
+  },
+  "resumen": [
+    "Leo debe 50.000 € a Don Paco (capo de barrio, solo aparece por el móvil: «Tic, tac») y tiene 30 días para atracar el BANCO CENTRAL con una banda de inútiles. Comedia de dibujos, nada violenta.",
+    "Banda: Leo (cuerpo beige con botones, pelo negro, barba de tres días), Lola (conductora con miedo a conducir, cuerpo verde, gorra roja), Marta (se pierde con el mapa, cuerpo rosa, gafas), Nacho (pequeño, cuerpo azul, alérgico al polvo, estornuda) y el policía novato (azul marino con gorra), que nunca se entera.",
+    "Ep. 1-6: disfraces de repartidores (uniforme «PIZZA»), Lola aprende a conducir, la furgoneta acaba dentro del banco, Leo sale del túnel en una tarta de boda, Leo cuelga del tejado agarrado a una paloma y acaba de «vigilante» del banco.",
+    "Ep. 7: Leo vigila el banco con una linterna sin pilas. Nacho necesita un taladro de 500 € para la caja fuerte. Reto: cada seguidor nuevo = 1 € para el taladro.",
+    "Ep. 8: Nacho se disfraza de planta en una maceta gigante; el novato lo riega, Nacho estornuda y el novato le hace una foto («¡Es un milagro!»).",
+    "Ep. 9: Leo se hace amigo del novato (donut, furgoneta, mapa al revés). El novato le dibuja el plano del banco: puerta de atrás, pasillo y caja fuerte. Aparece un sobre: «Sé lo que estáis planeando».",
+    "Ep. 10: La banda investiga el sobre. Pistas: huele a donut, foto hecha desde el tejado, pluma de paloma. Sospechosos: el novato, Don Paco y la paloma. Llega otro sobre: «Mañana, a medianoche. Puerta de atrás. Ven solo.»",
+    "Ep. 11: Leo va solo a medianoche. Aparece un ENCAPUCHADO (capucha oscura, solo se le ven dos ojos) que le ofrece un taladro gigante a cambio de entrar en la banda.",
+    "Ep. 12: el encapuchado entra en la banda (ganó SÍ, 11 a 0) con un taladro de cuatro mil vueltas por segundo. Debajo de su capucha hay otra capucha; su manga huele a donut. El taladro atraviesa la furgoneta y la acera, pero se para: no tiene batería, y la batería cuesta 500 € (el reto de seguidores ahora es para la batería). De la capucha cae una pluma de paloma.",
+    "Ep. 13: La banda intenta desenmascarar al encapuchado tirando de su ropa, pero tras quitar varias capuchas aparece un casco de moto. Caen al suelo otra pluma de paloma y un tique de donuts."
+  ],
+  "misterio": "El encapuchado oculta su rostro tras un casco de moto y lleva un tique de donuts. La pluma de paloma vuelve a aparecer.",
+  "final_previsto": "Día 30: el golpe sale mal de forma absurda y Leo paga su deuda de otra manera.",
+  "seguidores_base": 47
+}
