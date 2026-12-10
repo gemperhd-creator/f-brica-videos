@@ -165,6 +165,12 @@ async function cargarRuns() {
       if (!prog && !bl && !(x.name || "").startsWith("Crear")) return "";
       let cls = "va", txt = prog ? "📅 Programando…" : bl ? "🧪 Haciendo el decorado en Kaggle…" : "⏳ Haciéndose…";
       if (x.status === "queued") txt = "🕐 En cola…";
+      // cola de vídeos: el más antiguo sin terminar se está haciendo; los demás esperan su turno
+      if (!prog && !bl && x.status !== "completed") {
+        const pendientes = runs.filter((y) => (y.name || "").startsWith("Crear") && y.status !== "completed").sort((a, b) => a.id - b.id);
+        const puesto = pendientes.findIndex((y) => y.id === x.id);
+        txt = puesto <= 0 ? "⏳ Haciéndose…" : `🕐 En cola · le faltan ${puesto} vídeo${puesto > 1 ? "s" : ""} delante`;
+      }
       if (x.status === "completed") {
         activos = activos || false;
         if (x.conclusion === "success") { cls = "ok"; txt = prog ? "📅 ✅ Programado en las redes" : bl ? "🧪 ✅ Decorado de prueba listo (míralo en «Mis vídeos»)" : "✅ Terminado"; }
