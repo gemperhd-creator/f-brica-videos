@@ -5,5 +5,19 @@
   "piel": "#f4a261",
   "pelo": "#2b2d42",
   "sombrero": "ninguno"
+ },
+ "novia": {
+  "ropa": "#cc3366",
+  "pantalon": "#222222",
+  "piel": "#ffcc99",
+  "pelo": "#222222",
+  "sombrero": "ninguno"
+ },
+ "madre": {
+  "ropa": "#33aa66",
+  "pantalon": "#222222",
+  "piel": "#ffcc99",
+  "pelo": "#4a2c11",
+  "sombrero": "ninguno"
  }
 }
