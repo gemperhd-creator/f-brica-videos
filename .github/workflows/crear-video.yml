@@ -129,7 +129,7 @@ jobs:
     name: 2. Dibujar en Kaggle (tarjeta gráfica)
     needs: guion
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 60
     outputs:
       ok: ${{ steps.traer.outputs.ok }}
     env:
@@ -154,22 +154,37 @@ jobs:
           cab = f'REPO = "{os.environ["GITHUB_REPOSITORY"]}"\nRAMA = "kag-{os.environ["GITHUB_RUN_ID"]}"\nSERIE = "{os.environ["SERIE"]}"\n'
           open("k/script.py", "w").write(cab + src)
           u = os.environ["KAGGLE_USERNAME"]
-          json.dump({"id": f"{u}/fabrica-video", "title": "fabrica video", "code_file": "script.py",
-                     "language": "python", "kernel_type": "script", "is_private": True, "enable_gpu": True,
-                     "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": [],
-                     "competition_sources": [], "kernel_sources": []}, open("k/kernel-metadata.json", "w"))
+          for forma, carpeta in [("NvidiaTeslaT4", "k"), ("NvidiaTeslaP100", "k2")]:
+              os.makedirs(carpeta, exist_ok=True)
+              open(f"{carpeta}/script.py", "w").write(cab + src)
+              json.dump({"id": f"{u}/fabrica-video", "title": "fabrica video", "code_file": "script.py",
+                         "language": "python", "kernel_type": "script", "is_private": True, "enable_gpu": True,
+                         "enable_internet": True, "machine_shape": forma, "dataset_sources": [],
+                         "competition_sources": [], "kernel_sources": []}, open(f"{carpeta}/kernel-metadata.json", "w"))
           PY
           kaggle kernels push -p k 2>&1 | tail -5
-      - name: Esperar a Kaggle (máximo 90 minutos)
+      - name: Esperar a Kaggle (máximo 45 minutos)
         id: traer
         if: steps.mandar.outcome == 'success'
         continue-on-error: true
         run: |
           echo "ok=false" >> "$GITHUB_OUTPUT"
           sleep 60
-          for i in $(seq 1 90); do
+          cola=0; cambiado=0
+          for i in $(seq 1 44); do
             s=$(kaggle kernels status $KAGGLE_USERNAME/fabrica-video 2>&1); echo "$(date +%T) $s"
-            case "$s" in *RUNNING*|*QUEUED*|*queued*|*running*) sleep 60;; *) break;; esac
+            case "$s" in
+              *QUEUED*|*queued*)
+                cola=$((cola+1))
+                # 10 minutos en cola con 2 tarjetas T4: pedir otra tarjeta (P100), que suele tener menos cola
+                if [ $cola -ge 10 ] && [ $cambiado -eq 0 ]; then
+                  echo "Sin turno para T4 x2: pido una P100"; kaggle kernels push -p k2 2>&1 | tail -3; cambiado=1; cola=0
+                  echo "### Kaggle: sin turno con 2 tarjetas T4, se pidió una P100" >> "$GITHUB_STEP_SUMMARY"
+                fi
+                sleep 60;;
+              *RUNNING*|*running*) sleep 60;;
+              *) break;;
+            esac
           done
           mkdir -p kag_out
           kaggle kernels output $KAGGLE_USERNAME/fabrica-video -p kag_out 2>&1 | tail -3
@@ -194,15 +209,14 @@ jobs:
         run: git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" --delete kag-${{ github.run_id }} || true
 
   dibujar:
-    name: 3. Plan B · dibujar en GitHub (trozo ${{ matrix.parte }})
-    needs: [guion, kaggle]
-    if: always() && needs.guion.result == 'success' && needs.kaggle.outputs.ok != 'true'
+    name: 2b. Dibujar en GitHub a la vez (trozo ${{ matrix.parte }})
+    needs: guion
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        parte: [0, 1, 2, 3, 4, 5]
+        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - uses: actions/checkout@v4
       - run: unzip -o -q fabrica.zip
@@ -218,7 +232,7 @@ jobs:
           if [ "$SERIE" = "leo" ]; then COMP=Leo; DATA=src/leo/data_leo.json; else COMP=Video; DATA=src/data.json; fi
           N=$(node -e "console.log(require('./$DATA').durationFrames)")
           P=${{ matrix.parte }}
-          T=$(( (N + 5) / 6 ))
+          T=$(( (N + 15) / 16 ))
           A=$(( P * T ))
           B=$(( A + T - 1 ))
           [ $B -ge $N ] && B=$(( N - 1 ))
@@ -269,10 +283,14 @@ jobs:
       - name: Unir los trozos
         run: |
           if [ -f partes/kaggle.mp4 ]; then
+            echo "Uso el vídeo de Kaggle (acabado completo)"
             cp partes/kaggle.mp4 out/video_mudo.mp4
+            echo "### 🎨 Vídeo dibujado en Kaggle (acabado completo)" >> "$GITHUB_STEP_SUMMARY"
           else
-            for i in 0 1 2 3 4 5; do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
+            echo "Uso el vídeo de GitHub (16 trozos)"
+            for i in $(seq 0 15); do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
             ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy out/video_mudo.mp4
+            echo "### 🖥️ Vídeo dibujado en GitHub" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Música, efectos y mezcla
         run: |
@@ -299,6 +317,7 @@ jobs:
           git config user.email "fabrica-bot@users.noreply.github.com"
           [ -f historial.json ] && git add historial.json
           [ -f estado_leo.json ] && git add estado_leo.json
+          if [ -f out/pueblo_personajes.json ]; then cp out/pueblo_personajes.json pueblo_personajes.json; git add pueblo_personajes.json; fi
           git commit -m "Guardar: $(cat out/titulo.txt)" || true
           git pull --rebase -q || true
           git push || true
