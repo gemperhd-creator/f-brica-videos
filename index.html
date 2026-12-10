@@ -134,6 +134,21 @@ $("blender").onclick = async () => {
     if (r.status === 204) setTimeout(cargarRuns, 5000);
   } catch (e) { m.textContent = "❌ Sin conexión: " + e; }
 };
+// Parar un trabajo: primero normal y, si no se para, a la fuerza
+async function pararRun(id, b) {
+  if (!llave()) { alert("Primero guarda tu llave en «Mi llave de GitHub»."); return; }
+  if (!confirm("¿Seguro que quieres parar este trabajo?")) return;
+  b.textContent = "⏳ Parando…";
+  try {
+    await fetch(`${API}/actions/runs/${id}/cancel`, { method: "POST", headers: cab() });
+    await new Promise((ok) => setTimeout(ok, 8000));
+    const r = await fetch(`${API}/actions/runs/${id}`, { headers: cab() });
+    const j = await r.json();
+    if (j.status !== "completed") await fetch(`${API}/actions/runs/${id}/force-cancel`, { method: "POST", headers: cab() });
+    b.textContent = "✅ Parado";
+    setTimeout(cargarRuns, 4000);
+  } catch (e) { b.textContent = "❌ " + e; }
+}
 const fecha = (s) => new Date(s).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 let timer = null;
 async function cargarRuns() {
@@ -156,7 +171,8 @@ async function cargarRuns() {
         else if (x.conclusion === "cancelled") { cls = "mal"; txt = "⛔ Cancelado"; }
         else { cls = "mal"; txt = (prog ? "📅 " : "") + "❌ Falló — toca para ver el error"; }
       } else activos = true;
-      return `<div class="run ${cls}"><a href="${x.html_url}" target="_blank" style="color:inherit">${txt}</a><br><small>${fecha(x.created_at)}</small></div>`;
+      const parar = x.status !== "completed" ? `<br><button class="gris" style="margin-top:6px;padding:6px 12px;font-size:15px" onclick="pararRun(${x.id}, this)">⛔ Parar</button>` : "";
+      return `<div class="run ${cls}"><a href="${x.html_url}" target="_blank" style="color:inherit">${txt}</a><br><small>${fecha(x.created_at)}</small>${parar}</div>`;
     }).join("");
     clearTimeout(timer);
     if (activos) timer = setTimeout(() => { cargarRuns(); cargarVideos(); }, 60000);
