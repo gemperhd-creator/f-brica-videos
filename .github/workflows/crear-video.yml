@@ -37,23 +37,46 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
-concurrency:
-  group: fabrica
-  cancel-in-progress: false
+# COLA: se pueden pedir todos los vídeos que quieras; se hacen uno detrás de otro, por orden de llegada
+# (ya no se cancela ninguno). El trabajo «0. Esperar turno» espera a que terminen los pedidos antes.
 
 env:
   SERIE: ${{ github.event.inputs.serie || (github.event.schedule == '0 14 * * *' && 'leo' || 'curiosidades') }}
 
 jobs:
+  turno:
+    name: 0. Esperar turno en la cola
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Esperar a que terminen los vídeos pedidos antes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          YO=${{ github.run_id }}
+          for i in $(seq 1 340); do
+            # vídeos de esta fábrica que siguen sin terminar y se pidieron antes que este
+            ANTES=$(gh api "repos/${{ github.repository }}/actions/workflows/crear-video.yml/runs?per_page=50" \
+              --jq "[.workflow_runs[] | select(.status != \"completed\" and .id < $YO)] | length" 2>/dev/null || echo 0)
+            if [ "$ANTES" = "0" ]; then echo "¡Me toca!"; exit 0; fi
+            echo "$(date +%H:%M) En cola: delante hay $ANTES vídeo(s)"
+            sleep 60
+          done
+          echo "::warning::Llevo demasiado esperando: empiezo igualmente"
+
   guion:
     name: 1. Guion, voz y montaje
+    needs: turno
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
       serie: ${{ env.SERIE }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # lo último guardado (por ejemplo, el episodio de Leo anterior si había otro en la cola)
       - run: unzip -o -q fabrica.zip
       - uses: actions/setup-node@v4
         with:
@@ -218,7 +241,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     steps:
       - uses: actions/checkout@v4
       - run: unzip -o -q fabrica.zip
@@ -234,7 +257,7 @@ jobs:
           if [ "$SERIE" = "leo" ]; then COMP=Leo; DATA=src/leo/data_leo.json; else COMP=Video; DATA=src/data.json; fi
           N=$(node -e "console.log(require('./$DATA').durationFrames)")
           P=${{ matrix.parte }}
-          T=$(( (N + 15) / 16 ))
+          T=$(( (N + 13) / 14 ))
           A=$(( P * T ))
           B=$(( A + T - 1 ))
           [ $B -ge $N ] && B=$(( N - 1 ))
@@ -289,8 +312,8 @@ jobs:
             cp partes/kaggle.mp4 out/video_mudo.mp4
             echo "### 🎨 Vídeo dibujado en Kaggle (acabado completo)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Uso el vídeo de GitHub (16 trozos)"
-            for i in $(seq 0 15); do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
+            echo "Uso el vídeo de GitHub (14 trozos)"
+            for i in $(seq 0 13); do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
             ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy out/video_mudo.mp4
             echo "### 🖥️ Vídeo dibujado en GitHub" >> "$GITHUB_STEP_SUMMARY"
           fi
