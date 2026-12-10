@@ -258,7 +258,7 @@ jobs:
   final:
     name: 4. Unir, música y publicar
     needs: [guion, kaggle, dibujar]
-    if: always() && needs.guion.result == 'success' && (needs.kaggle.outputs.ok == 'true' || needs.dibujar.result == 'success')
+    if: ${{ !cancelled() && needs.guion.result == 'success' && (needs.kaggle.outputs.ok == 'true' || needs.dibujar.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
