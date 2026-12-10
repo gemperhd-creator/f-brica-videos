@@ -153,10 +153,10 @@ const fecha = (s) => new Date(s).toLocaleString("es-ES", { day: "numeric", month
 let timer = null;
 async function cargarRuns() {
   try {
-    const r = await fetch(`${API}/actions/runs?per_page=6`, { headers: cab() });
+    const r = await fetch(`${API}/actions/runs?per_page=40`, { headers: cab() });
     const j = await r.json();
     if (!r.ok) { $("runs").innerHTML = "<div class='run mal'>" + errorTxt(r.status, j) + "</div>"; return; }
-    const runs = j.workflow_runs || [];
+    const runs = (j.workflow_runs || []).filter((x) => /^(Crear|Programar|Prueba de decorado)/.test(x.name || "")).slice(0, 6);
     if (!runs.length) { $("runs").innerHTML = "<div class='run'>Aún no has pedido ningún vídeo.</div>"; return; }
     let activos = false;
     $("runs").innerHTML = runs.map((x) => {
