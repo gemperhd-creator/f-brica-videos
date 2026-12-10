@@ -50,6 +50,8 @@ jobs:
     name: 1. Guion, voz y montaje
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      serie: ${{ env.SERIE }}
     steps:
       - uses: actions/checkout@v4
       - run: unzip -o -q fabrica.zip
@@ -115,12 +117,88 @@ jobs:
             src/data.json
             src/leo/data_leo.json
           retention-days: 2
+      - name: Dejar el proyecto listo para Kaggle
+        run: |
+          rm -rf /tmp/kag && mkdir -p /tmp/kag
+          cp -r src public package.json package-lock.json remotion.config.ts tsconfig.json /tmp/kag/
+          cd /tmp/kag && git init -q && git checkout -q -b kag
+          git add -A && git -c user.name=fabrica-bot -c user.email=bot@x commit -qm "kaggle ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" kag:refs/heads/kag-${{ github.run_id }}
 
-  dibujar:
-    name: 2. Dibujar en 3D (trozo ${{ matrix.parte }})
+  kaggle:
+    name: 2. Dibujar en Kaggle (tarjeta gráfica)
     needs: guion
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 110
+    outputs:
+      ok: ${{ steps.traer.outputs.ok }}
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Mandar el dibujo a Kaggle
+        id: mandar
+        continue-on-error: true
+        run: |
+          if [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; then echo "::warning::Sin clave de Kaggle: dibujan las máquinas de GitHub."; exit 1; fi
+          pip install -q -U kaggle six
+          unzip -oq fabrica.zip 'kaggle/*'
+          mkdir k
+          python - <<'PY'
+          import json, os
+          src = open("kaggle/render_video.py").read()
+          cab = f'REPO = "{os.environ["GITHUB_REPOSITORY"]}"\nRAMA = "kag-{os.environ["GITHUB_RUN_ID"]}"\nSERIE = "{os.environ["SERIE"]}"\n'
+          open("k/script.py", "w").write(cab + src)
+          u = os.environ["KAGGLE_USERNAME"]
+          json.dump({"id": f"{u}/fabrica-video", "title": "fabrica video", "code_file": "script.py",
+                     "language": "python", "kernel_type": "script", "is_private": True, "enable_gpu": True,
+                     "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": [],
+                     "competition_sources": [], "kernel_sources": []}, open("k/kernel-metadata.json", "w"))
+          PY
+          kaggle kernels push -p k 2>&1 | tail -5
+      - name: Esperar a Kaggle (máximo 90 minutos)
+        id: traer
+        if: steps.mandar.outcome == 'success'
+        continue-on-error: true
+        run: |
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+          sleep 60
+          for i in $(seq 1 90); do
+            s=$(kaggle kernels status $KAGGLE_USERNAME/fabrica-video 2>&1); echo "$(date +%T) $s"
+            case "$s" in *RUNNING*|*QUEUED*|*queued*|*running*) sleep 60;; *) break;; esac
+          done
+          mkdir -p kag_out
+          kaggle kernels output $KAGGLE_USERNAME/fabrica-video -p kag_out 2>&1 | tail -3
+          L=$(find kag_out -name log.txt | head -1)
+          if [ -n "$L" ]; then { echo "### Kaggle"; echo '```'; tail -n 25 "$L"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+          V=$(find kag_out -name video_mudo.mp4 | head -1)
+          if [ -n "$V" ] && [ $(stat -c%s "$V") -gt 500000 ]; then
+            mkdir -p partes && cp "$V" partes/kaggle.mp4
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "### ✅ Dibujado en Kaggle con tarjeta gráfica" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Kaggle no devolvió el vídeo: lo dibujan las máquinas de GitHub (plan B)."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.traer.outputs.ok == 'true'
+        with:
+          name: parte-kaggle
+          path: partes
+          retention-days: 2
+      - name: Borrar la rama temporal
+        if: always()
+        run: git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" --delete kag-${{ github.run_id }} || true
+
+  dibujar:
+    name: 3. Plan B · dibujar en GitHub (trozo ${{ matrix.parte }})
+    needs: [guion, kaggle]
+    if: always() && needs.guion.result == 'success' && needs.kaggle.outputs.ok != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
     strategy:
       fail-fast: false
       matrix:
@@ -145,6 +223,9 @@ jobs:
           B=$(( A + T - 1 ))
           [ $B -ge $N ] && B=$(( N - 1 ))
           echo "$COMP: fotogramas $A-$B de $N"
+          if [ "$SERIE" != "leo" ]; then
+            node -e "const f='src/data.json';const d=require('./'+f);d.acabado='ligero';require('fs').writeFileSync(f,JSON.stringify(d))"
+          fi
           mkdir -p partes
           for intento in 1 2; do
             npx remotion render src/index.ts $COMP partes/parte_$P.mp4 \
@@ -159,8 +240,9 @@ jobs:
           retention-days: 2
 
   final:
-    name: 3. Unir, música y publicar
-    needs: dibujar
+    name: 4. Unir, música y publicar
+    needs: [guion, kaggle, dibujar]
+    if: always() && needs.guion.result == 'success' && (needs.kaggle.outputs.ok == 'true' || needs.dibujar.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -186,8 +268,12 @@ jobs:
           merge-multiple: true
       - name: Unir los trozos
         run: |
-          for i in 0 1 2 3 4 5; do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
-          ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy out/video_mudo.mp4
+          if [ -f partes/kaggle.mp4 ]; then
+            cp partes/kaggle.mp4 out/video_mudo.mp4
+          else
+            for i in 0 1 2 3 4 5; do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
+            ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy out/video_mudo.mp4
+          fi
       - name: Música, efectos y mezcla
         run: |
           if [ "$SERIE" = "leo" ]; then export DATA=src/leo/data_leo.json; fi
