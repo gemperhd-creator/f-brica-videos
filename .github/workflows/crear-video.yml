@@ -253,6 +253,8 @@ jobs:
         with:
           name: trabajo
       - name: Dibujar mi trozo
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$SERIE" = "leo" ]; then COMP=Leo; DATA=src/leo/data_leo.json; else COMP=Video; DATA=src/data.json; fi
           N=$(node -e "console.log(require('./$DATA').durationFrames)")
@@ -266,17 +268,34 @@ jobs:
             node -e "const f='src/data.json';const d=require('./'+f);d.acabado='ligero';require('fs').writeFileSync(f,JSON.stringify(d))"
           fi
           mkdir -p partes
-          for intento in 1 2; do
-            npx remotion render src/index.ts $COMP partes/parte_$P.mp4 \
-              --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error --timeout=600000 && break
-            echo "Reintento del trozo $P"
+          # Dibujo en segundo plano y miro cada minuto si Kaggle ya terminó el vídeo:
+          # si Kaggle lo ha hecho, este trozo ya no hace falta y paro (así el vídeo sale en cuanto acaba Kaggle).
+          (
+            for intento in 1 2; do
+              npx remotion render src/index.ts $COMP partes/parte_$P.mp4 \
+                --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error --timeout=600000 && exit 0
+              echo "Reintento del trozo $P"
+            done
+            exit 1
+          ) &
+          PID=$!
+          while kill -0 $PID 2>/dev/null; do
+            sleep 45
+            if gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" --jq '.artifacts[].name' 2>/dev/null | grep -qx "parte-kaggle"; then
+              echo "Kaggle ya ha dibujado el vídeo entero: paro mi trozo."
+              pkill -TERM -P $PID 2>/dev/null; kill $PID 2>/dev/null; pkill -f "remotion render" 2>/dev/null || true
+              rm -f partes/parte_$P.mp4
+              exit 0
+            fi
           done
+          wait $PID
           test -f partes/parte_$P.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: parte-${{ matrix.parte }}
           path: partes
           retention-days: 2
+          if-no-files-found: ignore
 
   final:
     name: 4. Unir, música y publicar
