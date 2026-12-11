@@ -231,7 +231,9 @@ async function cargarVideos() {
     if (!Array.isArray(rel) || !rel.length) { $("videos").innerHTML = "Todavía no hay vídeos. ¡Pide el primero!"; return; }
     $("videos").innerHTML = "";
     rel.forEach((x, i) => {
-      const mp4 = (x.assets || []).find((a) => a.name.endsWith(".mp4"));
+      const mp4 = (x.assets || []).find((a) => a.name === "video.mp4") || (x.assets || []).find((a) => a.name.endsWith(".mp4") && a.name !== "ver.mp4");
+      const ver = (x.assets || []).find((a) => a.name === "ver.mp4") || mp4;
+      const mb = (a) => (a && a.size ? ` (${Math.round(a.size / 1048576)} MB)` : "");
       const jpg = (x.assets || []).find((a) => a.name.endsWith(".jpg"));
       let info = {}; try { info = JSON.parse(x.body || "{}"); } catch (e) {}
       if (SUBIDAS_VIEJAS[x.tag_name]) info.subidas = [...SUBIDAS_VIEJAS[x.tag_name], ...(Array.isArray(info.subidas) ? info.subidas : [])];
@@ -240,9 +242,22 @@ async function cargarVideos() {
       d.style.boxShadow = "none";
       const est = estadoHTML(info);
       d.innerHTML = `<h3>${x.name}</h3><small>${fecha(x.created_at)}</small>${mp4 ? est.html : ""}
-        ${mp4 ? `<video controls preload="none" playsinline ${jpg ? `poster="${jpg.browser_download_url}"` : ""} src="${mp4.browser_download_url}"></video>
-        <a class="btn" href="${mp4.browser_download_url}" download>⬇️ Descargar vídeo</a>` : "<p>Sin vídeo</p>"}
-        ${jpg ? `<a class="btn gris" href="${jpg.browser_download_url}" download>🖼️ Portada</a>` : ""}`;
+        ${mp4 ? `<div class="reproductor">${jpg ? `<img src="${jpg.browser_download_url}" style="width:100%;border-radius:12px" loading="lazy">` : ""}
+          <button class="verb">▶️ Ver vídeo${ver && ver.name === "ver.mp4" ? "" : mb(mp4)}</button></div>
+        <a class="btn" href="${mp4.browser_download_url}" target="_blank" rel="noopener">⬇️ Descargar vídeo${mb(mp4)}</a>` : "<p>Sin vídeo</p>"}
+        ${jpg ? `<a class="btn gris" href="${jpg.browser_download_url}" target="_blank" rel="noopener">🖼️ Portada</a>` : ""}`;
+      // el vídeo solo se carga al tocar «Ver» (la copia pequeña si existe): así la lista carga rápido y se ve sin cortes
+      const vb = d.querySelector(".verb");
+      if (vb) vb.onclick = () => {
+        const cont = d.querySelector(".reproductor");
+        const v = document.createElement("video");
+        v.controls = true; v.playsInline = true; v.autoplay = true; v.preload = "auto";
+        v.style.width = "100%"; v.style.borderRadius = "12px"; v.style.background = "#000";
+        const src = document.createElement("source"); src.src = ver.browser_download_url; src.type = "video/mp4"; v.appendChild(src);
+        v.onerror = src.onerror = () => { cont.insertAdjacentHTML("beforeend", `<div class="aviso">⚠️ Tu navegador no ha podido reproducirlo aquí. <a href="${ver.browser_download_url}" target="_blank" rel="noopener">Ábrelo en otra pestaña</a> o descárgalo.</div>`); };
+        cont.innerHTML = ""; cont.appendChild(v);
+        v.play().catch(() => {});
+      };
       [["Título", info.titulo], ["Descripción", info.descripcion], ["Comentario para fijar", info.comentario]].forEach(([k, v]) => {
         if (!v) return;
         const b = document.createElement("button");

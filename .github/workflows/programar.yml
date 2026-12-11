@@ -36,7 +36,7 @@ jobs:
         run: |
           unzip -oq fabrica.zip 'pipeline/*'
           mkdir -p out
-          gh release download "$TAG" -p "*.mp4" -O out/video.mp4
+          gh release download "$TAG" -p "video.mp4" -O out/video.mp4 || gh release download "$TAG" -p "*.mp4" -O out/video.mp4
           gh release view "$TAG" --json body -q .body > out/notas.md
           ls -la out
       - name: Programar en redes (Zernio)

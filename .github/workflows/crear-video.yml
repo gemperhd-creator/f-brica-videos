@@ -477,7 +477,8 @@ jobs:
         run: |
           TAG="$SERIE-$(date +%Y%m%d-%H%M)-${{ github.run_number }}"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
-          gh release create "$TAG" out/video.mp4 out/portada.jpg out/textos.txt \
+          VER=""; [ -f out/ver.mp4 ] && VER=out/ver.mp4
+          gh release create "$TAG" out/video.mp4 out/portada.jpg out/textos.txt $VER \
             --title "$(cat out/titulo.txt)" --notes-file out/notas.md
           git config user.name "fabrica-bot"
           git config user.email "fabrica-bot@users.noreply.github.com"
