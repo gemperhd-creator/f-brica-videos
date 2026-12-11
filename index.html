@@ -158,18 +158,20 @@ async function cargarRuns() {
     const r = await fetch(`${API}/actions/runs?per_page=40`, { headers: cab() });
     const j = await r.json();
     if (!r.ok) { $("runs").innerHTML = "<div class='run mal'>" + errorTxt(r.status, j) + "</div>"; return; }
-    const runs = (j.workflow_runs || []).filter((x) => /^(Crear|Programar|Prueba de decorado)/.test(x.name || "")).slice(0, 6);
+    // qué es cada trabajo: se mira el archivo del trabajo (el nombre ahora lleva el tema del vídeo)
+    const tipo = (x) => { const p = x.path || ""; return /crear-video\.yml$/.test(p) ? "crear" : /programar\.yml$/.test(p) ? "prog" : /decorado/.test(p) || /^Prueba de decorado/.test(x.name || "") ? "bl" : /^Crear/.test(x.name || "") ? "crear" : /^Programar/.test(x.name || "") ? "prog" : ""; };
+    const runs = (j.workflow_runs || []).filter((x) => tipo(x)).slice(0, 8);
     if (!runs.length) { $("runs").innerHTML = "<div class='run'>Aún no has pedido ningún vídeo.</div>"; return; }
     let activos = false;
     $("runs").innerHTML = runs.map((x) => {
-      const prog = (x.name || "").startsWith("Programar");
-      const bl = (x.name || "").startsWith("Prueba de decorado");
-      if (!prog && !bl && !(x.name || "").startsWith("Crear")) return "";
+      const prog = tipo(x) === "prog";
+      const bl = tipo(x) === "bl";
+      if (!prog && !bl && tipo(x) !== "crear") return "";
       let cls = "va", txt = prog ? "📅 Programando…" : bl ? "🧪 Haciendo el decorado en Kaggle…" : "⏳ Haciéndose…";
       if (x.status === "queued") txt = "🕐 En cola…";
       // cola de vídeos: el más antiguo sin terminar se está haciendo; los demás esperan su turno
       if (!prog && !bl && x.status !== "completed") {
-        const pendientes = runs.filter((y) => (y.name || "").startsWith("Crear") && y.status !== "completed").sort((a, b) => a.id - b.id);
+        const pendientes = runs.filter((y) => tipo(y) === "crear" && y.status !== "completed").sort((a, b) => a.id - b.id);
         const puesto = pendientes.findIndex((y) => y.id === x.id);
         txt = puesto <= 0 ? "⏳ Haciéndose…" : `🕐 En cola · ${puesto} vídeo${puesto > 1 ? "s" : ""} delante (prepara su guion y su voz mientras el de delante se dibuja)`;
       }
@@ -180,7 +182,7 @@ async function cargarRuns() {
         else { cls = "mal"; txt = (prog ? "📅 " : "") + "❌ Falló — toca para ver el error"; }
       } else activos = true;
       const parar = x.status !== "completed" ? `<br><button class="gris" style="margin-top:6px;padding:6px 12px;font-size:15px" onclick="pararRun(${x.id}, this)">⛔ Parar</button>` : "";
-      const tit = x.display_title && x.display_title !== x.name ? `<br><small>🎬 ${x.display_title}</small>` : "";
+      const tit = tipo(x) === "crear" && x.display_title && x.display_title !== "Crear vídeo" ? `<br><small>🎬 ${x.display_title}</small>` : "";
       return `<div class="run ${cls}"><a href="${x.html_url}" target="_blank" style="color:inherit">${txt}</a>${tit}<br><small>${fecha(x.created_at)}</small>${parar}</div>`;
     }).join("");
     clearTimeout(timer);
