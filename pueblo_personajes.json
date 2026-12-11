@@ -26,5 +26,19 @@
   "piel": "#f1c40f",
   "pelo": "#2c3e50",
   "sombrero": "ninguno"
+ },
+ "eloy": {
+  "ropa": "#d96b27",
+  "pantalon": "#4a2d18",
+  "piel": "#f2c19d",
+  "pelo": "#3a2518",
+  "sombrero": "ninguno"
+ },
+ "benito": {
+  "ropa": "#e76f51",
+  "pantalon": "#264653",
+  "piel": "#f2c19d",
+  "pelo": "#1a1a1a",
+  "sombrero": "gorra"
  }
 }
