@@ -19,5 +19,12 @@
   "piel": "#ffcc99",
   "pelo": "#4a2c11",
   "sombrero": "ninguno"
+ },
+ "abogado": {
+  "ropa": "#2c3e50",
+  "pantalon": "#34495e",
+  "piel": "#f1c40f",
+  "pelo": "#2c3e50",
+  "sombrero": "ninguno"
  }
 }
