@@ -171,7 +171,7 @@ async function cargarRuns() {
       if (!prog && !bl && x.status !== "completed") {
         const pendientes = runs.filter((y) => (y.name || "").startsWith("Crear") && y.status !== "completed").sort((a, b) => a.id - b.id);
         const puesto = pendientes.findIndex((y) => y.id === x.id);
-        txt = puesto <= 0 ? "⏳ Haciéndose…" : `🕐 En cola · le faltan ${puesto} vídeo${puesto > 1 ? "s" : ""} delante`;
+        txt = puesto <= 0 ? "⏳ Haciéndose…" : `🕐 En cola · ${puesto} vídeo${puesto > 1 ? "s" : ""} delante (prepara su guion y su voz mientras el de delante se dibuja)`;
       }
       if (x.status === "completed") {
         activos = activos || false;
@@ -180,7 +180,8 @@ async function cargarRuns() {
         else { cls = "mal"; txt = (prog ? "📅 " : "") + "❌ Falló — toca para ver el error"; }
       } else activos = true;
       const parar = x.status !== "completed" ? `<br><button class="gris" style="margin-top:6px;padding:6px 12px;font-size:15px" onclick="pararRun(${x.id}, this)">⛔ Parar</button>` : "";
-      return `<div class="run ${cls}"><a href="${x.html_url}" target="_blank" style="color:inherit">${txt}</a><br><small>${fecha(x.created_at)}</small>${parar}</div>`;
+      const tit = x.display_title && x.display_title !== x.name ? `<br><small>🎬 ${x.display_title}</small>` : "";
+      return `<div class="run ${cls}"><a href="${x.html_url}" target="_blank" style="color:inherit">${txt}</a>${tit}<br><small>${fecha(x.created_at)}</small>${parar}</div>`;
     }).join("");
     clearTimeout(timer);
     if (activos) timer = setTimeout(() => { cargarRuns(); cargarVideos(); }, 60000);

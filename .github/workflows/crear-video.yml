@@ -35,12 +35,15 @@ on:
         required: false
         default: ""
 
+run-name: "${{ github.event.inputs.serie || (github.event.schedule == '0 14 * * *' && 'leo' || 'curiosidades') }} · ${{ github.event.inputs.idea || 'tema automático' }}"
+
 permissions:
   contents: write
   actions: read
 
-# COLA: se pueden pedir todos los vídeos que quieras; se hacen uno detrás de otro, por orden de llegada
-# (ya no se cancela ninguno). El trabajo «0. Esperar turno» espera a que terminen los pedidos antes.
+# COLA: se pueden pedir todos los vídeos que quieras; se hacen por orden de llegada (ya no se cancela ninguno).
+# Para ir rápido, el guion y la voz de un vídeo se hacen mientras el anterior se dibuja («0. Esperar turno»),
+# y el dibujo espera a que el anterior termine de dibujarse («1d. Esperar turno para dibujar»).
 
 env:
   SERIE: ${{ github.event.inputs.serie || (github.event.schedule == '0 14 * * *' && 'leo' || 'curiosidades') }}
@@ -51,28 +54,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - name: Esperar a que terminen los vídeos pedidos antes
+      - name: Esperar a que los vídeos pedidos antes ya estén dibujándose
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Para ir más rápido, un vídeo empieza su guion y su voz mientras el anterior se dibuja.
+          # Leo espera a que termine del todo el episodio de Leo anterior (la historia sigue de uno a otro).
           YO=${{ github.run_id }}
+          R="repos/${{ github.repository }}/actions"
           for i in $(seq 1 340); do
-            # vídeos de esta fábrica que siguen sin terminar y se pidieron antes que este
-            ANTES=$(gh api "repos/${{ github.repository }}/actions/workflows/crear-video.yml/runs?per_page=50" \
-              --jq "[.workflow_runs[] | select(.status != \"completed\" and .id < $YO)] | length" 2>/dev/null || echo 0)
-            if [ "$ANTES" = "0" ]; then echo "¡Me toca!"; exit 0; fi
-            echo "$(date +%H:%M) En cola: delante hay $ANTES vídeo(s)"
-            sleep 60
+            BLOQ=0
+            for id in $(gh api "$R/workflows/crear-video.yml/runs?per_page=50" --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $YO) | .id" 2>/dev/null); do
+              TIT=$(gh api "$R/runs/$id" --jq .display_title 2>/dev/null)
+              if [ "$SERIE" = "leo" ] && [[ "$TIT" == leo* ]]; then BLOQ=$((BLOQ+1)); continue; fi
+              if ! gh api "$R/runs/$id/jobs?per_page=100" --jq '.jobs[].name' 2>/dev/null | grep -q "^2\. Dibujar en Kaggle"; then BLOQ=$((BLOQ+1)); fi
+            done
+            if [ "$BLOQ" = "0" ]; then echo "¡Me toca!"; exit 0; fi
+            echo "$(date +%H:%M) En cola: delante hay $BLOQ vídeo(s) preparándose"
+            sleep 45
           done
           echo "::warning::Llevo demasiado esperando: empiezo igualmente"
 
   guion:
-    name: 1. Guion, voz y montaje
+    name: 1. Guion
     needs: turno
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    outputs:
-      serie: ${{ env.SERIE }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,28 +91,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar programas
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-          npm install --no-audit --no-fund
-          # la voz clonada del creador (Chatterbox) para Leo y para Curiosidades
-          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
-          pip install -q chatterbox-tts==0.1.7 soundfile
-          if [ "$SERIE" != "leo" ]; then pip install -q -r pipeline/requirements.txt || true; fi
-      - uses: actions/cache@v4
-        with:
-          path: |
-            models
-            ~/.cache/huggingface
-          key: voces-${{ env.SERIE }}-v2
-      - name: Descargar voz Kokoro (Curiosidades, solo la primera vez)
-        if: env.SERIE != 'leo'
-        run: |
-          mkdir -p models out public
-          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
-            [ -f models/$f ] || curl -sSL -o models/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
-          done
-      - name: Curiosidades · virales, guion, voz y montaje
+      - name: Curiosidades · virales y guion
         if: env.SERIE != 'leo'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -113,11 +99,10 @@ jobs:
           RAFA: ${{ github.event.inputs.rafa }}
           ENTORNO: ${{ github.event.inputs.entorno || '3d' }}
         run: |
+          mkdir -p out public
+          pip install -q yt-dlp || true
           node pipeline/guion.mjs
-          # voz clonada del creador con el tono de cada frase; si fallara, la de siempre (Kokoro)
-          VOZ_MAX=76 python pipeline/leo_voz.py || { echo "::warning::La voz clonada falló: uso Kokoro"; python pipeline/voz.py; }
-          node pipeline/montar.mjs
-      - name: Leo · guion, voz clonada y montaje
+      - name: Leo · votos, comentario más votado y guion
         if: env.SERIE == 'leo'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -129,8 +114,114 @@ jobs:
         run: |
           mkdir -p out public
           node pipeline/leo_guion.mjs
-          python pipeline/leo_voz.py
-          node pipeline/leo_montar.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guion
+          path: out
+          retention-days: 2
+
+  voz:
+    name: 1b. Voz a la vez (máquina ${{ matrix.parte }})
+    needs: guion
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q fabrica.zip
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/huggingface
+          key: voz-clonada-v1
+      - name: Instalar la voz clonada
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+          pip install -q chatterbox-tts==0.1.7 soundfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: guion
+          path: out
+      - name: Decir mis frases (cada máquina hace unas pocas)
+        run: VOZ_PARTE=${{ matrix.parte }} VOZ_PARTES=7 python pipeline/leo_voz.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voz-${{ matrix.parte }}
+          path: out/voz_frases
+          retention-days: 2
+          if-no-files-found: ignore
+
+  montaje:
+    name: 1c. Juntar la voz y montar
+    needs: [guion, voz]
+    if: ${{ !cancelled() && needs.guion.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      serie: ${{ env.SERIE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: unzip -o -q fabrica.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: guion
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: voz-*
+          path: out/voz_frases
+          merge-multiple: true
+        continue-on-error: true
+      - name: Juntar la voz
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
+          pip install -q numpy soundfile
+          mkdir -p public
+          if [ "$SERIE" = "leo" ]; then MAXV=60; else MAXV=76; fi
+          if VOZ_UNIR=1 VOZ_MAX=$MAXV python pipeline/leo_voz.py; then echo "VOZ_OK=1" >> "$GITHUB_ENV"; else echo "VOZ_OK=0" >> "$GITHUB_ENV"; fi
+      - uses: actions/cache@v4
+        if: env.VOZ_OK != '1'
+        with:
+          path: |
+            models
+            ~/.cache/huggingface
+          key: voces-${{ env.SERIE }}-v2
+      - name: Plan B de la voz (si alguna máquina falló)
+        if: env.VOZ_OK != '1'
+        run: |
+          echo "::warning::Faltaban frases de la voz repartida: la hago aquí"
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+          pip install -q chatterbox-tts==0.1.7
+          if [ "$SERIE" = "leo" ]; then
+            python pipeline/leo_voz.py
+          else
+            pip install -q -r pipeline/requirements.txt || true
+            mkdir -p models
+            for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+              [ -f models/$f ] || curl -sSL -o models/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
+            done
+            VOZ_MAX=76 python pipeline/leo_voz.py || { echo "::warning::La voz clonada falló: uso Kokoro"; python pipeline/voz.py; }
+          fi
+      - name: Montar
+        run: |
+          npm install --no-audit --no-fund
+          if [ "$SERIE" = "leo" ]; then node pipeline/leo_montar.mjs; else node pipeline/montar.mjs; fi
       - uses: actions/upload-artifact@v4
         with:
           name: trabajo
@@ -148,9 +239,32 @@ jobs:
           git add -A && git -c user.name=fabrica-bot -c user.email=bot@x commit -qm "kaggle ${{ github.run_id }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" kag:refs/heads/kag-${{ github.run_id }}
 
+  turno_dibujo:
+    name: 1d. Esperar turno para dibujar
+    needs: montaje
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Esperar a que el vídeo anterior termine de dibujarse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Kaggle dibuja un vídeo cada vez: espero a que los pedidos antes ya estén en «4. Unir» (o terminados)
+          YO=${{ github.run_id }}
+          R="repos/${{ github.repository }}/actions"
+          for i in $(seq 1 380); do
+            BLOQ=0
+            for id in $(gh api "$R/workflows/crear-video.yml/runs?per_page=50" --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $YO) | .id" 2>/dev/null); do
+              if ! gh api "$R/runs/$id/jobs?per_page=100" --jq '.jobs[].name' 2>/dev/null | grep -q "^4\. Unir"; then BLOQ=$((BLOQ+1)); fi
+            done
+            if [ "$BLOQ" = "0" ]; then echo "¡Me toca dibujar!"; exit 0; fi
+            echo "$(date +%H:%M) Esperando: $BLOQ vídeo(s) dibujándose delante"
+            sleep 45
+          done
+
   kaggle:
     name: 2. Dibujar en Kaggle (tarjeta gráfica)
-    needs: guion
+    needs: turno_dibujo
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -235,19 +349,25 @@ jobs:
 
   dibujar:
     name: 2b. Dibujar en GitHub a la vez (trozo ${{ matrix.parte }})
-    needs: guion
+    needs: turno_dibujo
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        parte: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       - run: unzip -o -q fabrica.zip
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.cache/remotion
+          key: node-${{ hashFiles('fabrica.zip') }}
       - run: npm install --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with:
@@ -259,7 +379,7 @@ jobs:
           if [ "$SERIE" = "leo" ]; then COMP=Leo; DATA=src/leo/data_leo.json; else COMP=Video; DATA=src/data.json; fi
           N=$(node -e "console.log(require('./$DATA').durationFrames)")
           P=${{ matrix.parte }}
-          T=$(( (N + 13) / 14 ))
+          T=$(( (N + 16) / 17 ))
           A=$(( P * T ))
           B=$(( A + T - 1 ))
           [ $B -ge $N ] && B=$(( N - 1 ))
@@ -273,7 +393,7 @@ jobs:
           (
             for intento in 1 2; do
               npx remotion render src/index.ts $COMP partes/parte_$P.mp4 \
-                --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error --timeout=600000 && exit 0
+                --frames=$A-$B --gl=swangle --concurrency=$(nproc) --crf=19 --muted --log=error --timeout=600000 --scale=0.6667 && exit 0
               echo "Reintento del trozo $P"
             done
             exit 1
@@ -299,8 +419,8 @@ jobs:
 
   final:
     name: 4. Unir, música y publicar
-    needs: [guion, kaggle, dibujar]
-    if: ${{ !cancelled() && needs.guion.result == 'success' && (needs.kaggle.outputs.ok == 'true' || needs.dibujar.result == 'success') }}
+    needs: [montaje, kaggle, dibujar]
+    if: ${{ !cancelled() && needs.montaje.result == 'success' && (needs.kaggle.outputs.ok == 'true' || needs.dibujar.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -331,9 +451,10 @@ jobs:
             cp partes/kaggle.mp4 out/video_mudo.mp4
             echo "### 🎨 Vídeo dibujado en Kaggle (acabado completo)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Uso el vídeo de GitHub (14 trozos)"
-            for i in $(seq 0 13); do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
-            ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy out/video_mudo.mp4
+            echo "Uso el vídeo de GitHub (17 trozos, dibujados a 720 y agrandados a 1080)"
+            for i in $(seq 0 16); do echo "file 'partes/parte_$i.mp4'" >> lista.txt; done
+            ffmpeg -y -loglevel error -f concat -safe 0 -i lista.txt -c copy /tmp/junto.mp4
+            ffmpeg -y -loglevel error -i /tmp/junto.mp4 -vf "scale=1080:1920:flags=lanczos,unsharp=5:5:0.6" -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p out/video_mudo.mp4
             echo "### 🖥️ Vídeo dibujado en GitHub" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Música, efectos y mezcla
