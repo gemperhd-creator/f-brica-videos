@@ -1,12 +1,12 @@
 {
-  "episodio": 13,
-  "dias": 18,
-  "plan": 38,
-  "taladro": 41,
+  "episodio": 14,
+  "dias": 17,
+  "plan": 40,
+  "taladro": 78,
   "votacion": {
     "pregunta": "COMENTA UNA PALABRA",
-    "A": "CASCO: Quitarle el casco de moto al encapuchado",
-    "B": "DONUT: Interrogar al policía novato por el tique"
+    "A": "LUPA: Analizar la pluma encontrada",
+    "B": "PERSEGUIR: Seguir al misterioso encapuchado"
   },
   "resumen": [
     "Leo debe 50.000 € a Don Paco (capo de barrio, solo aparece por el móvil: «Tic, tac») y tiene 30 días para atracar el BANCO CENTRAL con una banda de inútiles. Comedia de dibujos, nada violenta.",
@@ -18,9 +18,10 @@
     "Ep. 10: La banda investiga el sobre. Pistas: huele a donut, foto hecha desde el tejado, pluma de paloma. Sospechosos: el novato, Don Paco y la paloma. Llega otro sobre: «Mañana, a medianoche. Puerta de atrás. Ven solo.»",
     "Ep. 11: Leo va solo a medianoche. Aparece un ENCAPUCHADO (capucha oscura, solo se le ven dos ojos) que le ofrece un taladro gigante a cambio de entrar en la banda.",
     "Ep. 12: el encapuchado entra en la banda (ganó SÍ, 11 a 0) con un taladro de cuatro mil vueltas por segundo. Debajo de su capucha hay otra capucha; su manga huele a donut. El taladro atraviesa la furgoneta y la acera, pero se para: no tiene batería, y la batería cuesta 500 € (el reto de seguidores ahora es para la batería). De la capucha cae una pluma de paloma.",
-    "Ep. 13: La banda intenta desenmascarar al encapuchado tirando de su ropa, pero tras quitar varias capuchas aparece un casco de moto. Caen al suelo otra pluma de paloma y un tique de donuts."
+    "Ep. 13: La banda intenta desenmascarar al encapuchado tirando de su ropa, pero tras quitar varias capuchas aparece un casco de moto. Caen al suelo otra pluma de paloma y un tique de donuts.",
+    "Ep. 14: Leo interroga al policía novato con una linterna por el tique de donuts. El novato confiesa haberle dado el tique a un tipo raro, mientras el encapuchado les vigila de lejos."
   ],
-  "misterio": "El encapuchado oculta su rostro tras un casco de moto y lleva un tique de donuts. La pluma de paloma vuelve a aparecer.",
+  "misterio": "El encapuchado reaparece en una esquina acechando a la banda y dejando de nuevo una pluma de paloma.",
   "final_previsto": "Día 30: el golpe sale mal de forma absurda y Leo paga su deuda de otra manera.",
   "seguidores_base": 47
 }
