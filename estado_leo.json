@@ -1,12 +1,12 @@
 {
-  "episodio": 14,
-  "dias": 17,
-  "plan": 40,
-  "taladro": 78,
+  "episodio": 15,
+  "dias": 16,
+  "plan": 42,
+  "taladro": 80,
   "votacion": {
     "pregunta": "COMENTA UNA PALABRA",
-    "A": "LUPA: Analizar la pluma encontrada",
-    "B": "PERSEGUIR: Seguir al misterioso encapuchado"
+    "A": "SOPLAR: Usar el silbato de palomas",
+    "B": "TRAMPA: Preparar una emboscada con donuts"
   },
   "resumen": [
     "Leo debe 50.000 € a Don Paco (capo de barrio, solo aparece por el móvil: «Tic, tac») y tiene 30 días para atracar el BANCO CENTRAL con una banda de inútiles. Comedia de dibujos, nada violenta.",
@@ -19,9 +19,10 @@
     "Ep. 11: Leo va solo a medianoche. Aparece un ENCAPUCHADO (capucha oscura, solo se le ven dos ojos) que le ofrece un taladro gigante a cambio de entrar en la banda.",
     "Ep. 12: el encapuchado entra en la banda (ganó SÍ, 11 a 0) con un taladro de cuatro mil vueltas por segundo. Debajo de su capucha hay otra capucha; su manga huele a donut. El taladro atraviesa la furgoneta y la acera, pero se para: no tiene batería, y la batería cuesta 500 € (el reto de seguidores ahora es para la batería). De la capucha cae una pluma de paloma.",
     "Ep. 13: La banda intenta desenmascarar al encapuchado tirando de su ropa, pero tras quitar varias capuchas aparece un casco de moto. Caen al suelo otra pluma de paloma y un tique de donuts.",
-    "Ep. 14: Leo interroga al policía novato con una linterna por el tique de donuts. El novato confiesa haberle dado el tique a un tipo raro, mientras el encapuchado les vigila de lejos."
+    "Ep. 14: Leo interroga al policía novato con una linterna por el tique de donuts. El novato confiesa haberle dado el tique a un tipo raro, mientras el encapuchado les vigila de lejos.",
+    "Ep. 15: La banda persigue al encapuchado por la calle en una cómica carrera donde Lola y Marta fallan, pero Leo logra arrebatarle un silbato de palomas."
   ],
-  "misterio": "El encapuchado reaparece en una esquina acechando a la banda y dejando de nuevo una pluma de paloma.",
+  "misterio": "El encapuchado huyó, pero ha dejado atrás un silbato para controlar palomas.",
   "final_previsto": "Día 30: el golpe sale mal de forma absurda y Leo paga su deuda de otra manera.",
   "seguidores_base": 47
 }
