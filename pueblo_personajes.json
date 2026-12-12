@@ -40,5 +40,12 @@
   "piel": "#f2c19d",
   "pelo": "#1a1a1a",
   "sombrero": "gorra"
+ },
+ "britney": {
+  "ropa": "#2563eb",
+  "pantalon": "#1e3a8a",
+  "piel": "#fed7aa",
+  "pelo": "#b45309",
+  "sombrero": "ninguno"
  }
 }
